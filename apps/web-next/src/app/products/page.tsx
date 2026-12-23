@@ -1,6 +1,7 @@
 'use client'
 
-import { useState, useEffect, useCallback } from 'react'
+import { useCatalogList } from '@/hooks/useCatalogList'
+import { useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { useSession } from 'next-auth/react'
 import ProductCard from '@/components/ProductCard'
@@ -12,73 +13,28 @@ import Pagination from '@/components/Pagination'
 import { useViewMode } from '@/hooks/useViewMode'
 import { Tags } from 'lucide-react'
 import { PRODUCT_TYPES, PRODUCT_TYPE_SET_SINGLE } from '@/constants/productTypes'
-import type { ProductApiOutput, ProductListApiOutput } from '@/lib/contracts/api'
+
 
 export default function ProductsPage() {
   const router = useRouter()
   const { data: session } = useSession()
-  const [products, setProducts] = useState<ProductApiOutput[]>([])
-  const [loading, setLoading] = useState(true)
-  const [search, setSearch] = useState('')
-  const [brand, setBrand] = useState('')
-  const [type, setType] = useState('')
-  const [showSetSingle, setShowSetSingle] = useState(false) // セット単品デフォルト非表示
-  const [selectedTags, setSelectedTags] = useState<number[]>([])
-  const [tagOperator, setTagOperator] = useState<'AND' | 'OR'>('OR')
-  const [noTagsCategories, setNoTagsCategories] = useState<string[]>([])
-  const [sortBy, setSortBy] = useState('createdAt')
-  const [sortOrder, setSortOrder] = useState<'asc' | 'desc'>('asc')
-  const [page, setPage] = useState(1)
-  const [pagination, setPagination] = useState<ProductListApiOutput['pagination'] | null>(null)
+  const { params, update, reset, setPage, refresh, data, loading, failed } =
+    useCatalogList('products')
+  const { search, brand, type, selectedTags, noTagsCategories, tagOperator, sortBy, sortOrder, page,
+    showSetSingle } = params
+  const products = data?.products ?? []
+  const pagination = data?.pagination
   const { viewMode, setViewMode } = useViewMode()
   const [selectedIds, setSelectedIds] = useState<Set<number>>(new Set())
   const [showBulkTagDialog, setShowBulkTagDialog] = useState(false)
   const [isMobileFilterOpen, setIsMobileFilterOpen] = useState(false)
-
-  const fetchProducts = useCallback(async () => {
-    setLoading(true)
-    try {
-      const params = new URLSearchParams()
-      if (search) params.append('search', search)
-      if (brand) params.append('brand', brand)
-      if (type) params.append('type', type)
-      if (!showSetSingle) params.append('excludeSetSingle', 'true') // セット単品除外
-      if (selectedTags.length > 0) {
-        params.append('tags', selectedTags.join(','))
-        params.append('tag_operator', tagOperator)
-      }
-      if (noTagsCategories.length > 0) {
-        params.append('no_tags_categories', noTagsCategories.join(','))
-      }
-      params.append('sortBy', sortBy)
-      params.append('sortOrder', sortOrder)
-      params.append('page', page.toString())
-      params.append('limit', '100')
-
-      const response = await fetch(`/api/products?${params}`)
-        const data: ProductListApiOutput = await response.json()
-
-
-      setProducts(data.products)
-      setPagination(data.pagination)
-    } catch (error) {
-      console.error('Failed to fetch products:', error)
-    } finally {
-      setLoading(false)
-    }
-  }, [search, brand, type, showSetSingle, selectedTags, tagOperator, noTagsCategories, sortBy, sortOrder, page])
-
-  useEffect(() => {
-    fetchProducts()
-  }, [fetchProducts])
-
 
   const handleProductClick = (productId: number) => {
     router.push(`/products/${productId}`)
   }
 
   const handleSelectAll = () => {
-    if (selectedIds.size === products.length) {
+    if (products.every(product => selectedIds.has(product.id))) {
       setSelectedIds(new Set())
     } else {
       setSelectedIds(new Set(products.map(p => p.id)))
@@ -98,7 +54,7 @@ export default function ProductsPage() {
 
   const handleBulkTagComplete = () => {
     setSelectedIds(new Set())
-    fetchProducts()
+    refresh()
   }
 
   const hasActiveFilters = search || brand || type || showSetSingle || selectedTags.length > 0 || noTagsCategories.length > 0
@@ -134,7 +90,7 @@ export default function ProductsPage() {
             type="text"
             placeholder="製品名、メーカー、品番で検索"
             value={search}
-            onChange={(e) => setSearch(e.target.value)}
+            onChange={(e) => update({ search: e.target.value })}
             className="w-full border border-gray-300 rounded px-3 py-2 text-sm focus:ring-blue-500 focus:border-blue-500"
           />
         </div>
@@ -149,7 +105,7 @@ export default function ProductsPage() {
                   type="radio"
                   name="brand"
                   checked={brand === b}
-                  onChange={() => setBrand(brand === b ? '' : b)}
+                  onChange={() => update({ brand: brand === b ? '' : b })}
                   className="mr-2"
                 />
                 {b}
@@ -169,9 +125,9 @@ export default function ProductsPage() {
                   checked={type === t.value || (t.value === PRODUCT_TYPE_SET_SINGLE && showSetSingle)}
                   onChange={() => {
                     if (t.value === PRODUCT_TYPE_SET_SINGLE) {
-                      setShowSetSingle(!showSetSingle)
+                      update({ showSetSingle: !showSetSingle })
                     } else {
-                      setType(type === t.value ? '' : t.value)
+                      update({ type: type === t.value ? '' : t.value })
                     }
                   }}
                   className="mr-2"
@@ -188,24 +144,16 @@ export default function ProductsPage() {
             selectedTags={selectedTags}
             operator={tagOperator}
             noTagsCategories={noTagsCategories}
-            onTagsChange={setSelectedTags}
-            onOperatorChange={setTagOperator}
-            onNoTagsCategoriesChange={setNoTagsCategories}
+            onTagsChange={value => update({ selectedTags: value })}
+            onOperatorChange={value => update({ tagOperator: value })}
+            onNoTagsCategoriesChange={value => update({ noTagsCategories: value })}
           />
         </div>
 
         {/* フィルタリセット */}
         {hasActiveFilters && (
           <button
-            onClick={() => {
-              setSearch('')
-              setBrand('')
-              setType('')
-              setShowSetSingle(false)
-              setSelectedTags([])
-              setNoTagsCategories([])
-              setPage(1)
-            }}
+            onClick={reset}
             className="w-full px-4 py-2 text-sm bg-red-500 text-white rounded hover:bg-red-600 transition-colors"
           >
             フィルタをクリア
@@ -243,7 +191,7 @@ export default function ProductsPage() {
                 <label className="text-sm text-gray-700 whitespace-nowrap">並び順:</label>
                 <select
                   value={sortBy}
-                  onChange={(e) => setSortBy(e.target.value)}
+                  onChange={(e) => update({ sortBy: e.target.value })}
                   className="border border-gray-300 rounded px-2 py-1 text-sm flex-1 sm:flex-none"
                 >
                   <option value="createdAt">登録順</option>
@@ -252,7 +200,7 @@ export default function ProductsPage() {
                   <option value="category">分類順</option>
                 </select>
                 <button
-                  onClick={() => setSortOrder(sortOrder === 'asc' ? 'desc' : 'asc')}
+                  onClick={() => update({ sortOrder: sortOrder === 'asc' ? 'desc' : 'asc' })}
                   className="px-2 py-1 border border-gray-300 rounded text-sm hover:bg-gray-100"
                   title={sortOrder === 'asc' ? '昇順' : '降順'}
                 >
@@ -293,7 +241,7 @@ export default function ProductsPage() {
               <label className="flex items-center space-x-2 cursor-pointer">
                 <input
                   type="checkbox"
-                  checked={selectedIds.size === products.length && products.length > 0}
+                  checked={products.every(product => selectedIds.has(product.id)) && products.length > 0}
                   onChange={handleSelectAll}
                   className="h-4 w-4 text-blue-600 focus:ring-blue-500 border-gray-300 rounded"
                 />
@@ -314,7 +262,9 @@ export default function ProductsPage() {
           </div>
         )}
 
-        {loading ? (
+        {failed ? (
+            <p role="alert">一覧の取得に失敗しました。<button onClick={refresh}>再試行</button></p>
+          ) : loading ? (
           <div className="text-center py-8">
             <div className="animate-spin rounded-full h-32 w-32 border-b-2 border-blue-600 mx-auto"></div>
             <p className="mt-4 text-gray-600">読み込み中...</p>

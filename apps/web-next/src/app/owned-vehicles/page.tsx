@@ -1,6 +1,8 @@
 'use client'
 
-import { useState, useEffect, useCallback } from 'react'
+import { useCatalogList } from '@/hooks/useCatalogList'
+import { MAX_CONVERSION_COUNT } from '@/constants/conversion'
+import { useState } from 'react'
 import { useSession } from 'next-auth/react'
 import { useRouter } from 'next/navigation'
 import OwnedVehicleCard from '@/components/OwnedVehicleCard'
@@ -13,27 +15,17 @@ import ConfirmModal from '@/components/ConfirmModal'
 import Pagination from '@/components/Pagination'
 import { useViewMode } from '@/hooks/useViewMode'
 import { PRODUCT_TYPES } from '@/constants/productTypes'
-import type { OwnedVehicleApiOutput, OwnedVehicleListApiOutput } from '@/lib/contracts/api'
+import type { OwnedVehicleApiOutput } from '@/lib/contracts/api'
 
 export default function OwnedVehiclesPage() {
   const { data: session, status } = useSession()
   const router = useRouter()
-  const [vehicles, setVehicles] = useState<OwnedVehicleApiOutput[]>([])
-  const [loading, setLoading] = useState(true)
-  const [search, setSearch] = useState('')
-  const [statusFilter, setStatusFilter] = useState('')
-  const [conditionFilter, setConditionFilter] = useState('')
-  const [independentFilter, setIndependentFilter] = useState('')
-  const [brand, setBrand] = useState('')
-  const [type, setType] = useState('')
-  const [selectedTags, setSelectedTags] = useState<number[]>([])
-  const [tagOperator, setTagOperator] = useState<'AND' | 'OR'>('OR')
-  const [noTagsCategories, setNoTagsCategories] = useState<string[]>([])
-  const [sortBy, setSortBy] = useState('purchaseDate')
-  const [sortOrder, setSortOrder] = useState<'asc' | 'desc'>('desc')
-  const [page, setPage] = useState(1)
-  const [limit, setLimit] = useState(100)
-  const [pagination, setPagination] = useState<OwnedVehicleListApiOutput['pagination'] | null>(null)
+  const { params, update, reset, setPage, refresh, data, loading, failed } =
+    useCatalogList('owned-vehicles', status === 'authenticated' ? session?.user?.email ?? '' : '')
+  const { search, brand, type, selectedTags, noTagsCategories, tagOperator, sortBy, sortOrder, page,
+    limit, statusFilter, conditionFilter, independentFilter } = params
+  const vehicles = data?.ownedVehicles ?? []
+  const pagination = data?.pagination
   const { viewMode, setViewMode } = useViewMode()
   const [isMobileFilterOpen, setIsMobileFilterOpen] = useState(false)
   const [showDeleteAllModal, setShowDeleteAllModal] = useState(false)
@@ -43,78 +35,13 @@ export default function OwnedVehiclesPage() {
   const [showConvertModal, setShowConvertModal] = useState(false)
   const [isConverting, setIsConverting] = useState(false)
 
-  const fetchVehicles = useCallback(async () => {
-    if (status === 'loading') return
-    if (!session) return
-
-    setLoading(true)
-    try {
-      const params = new URLSearchParams()
-      if (search) params.append('search', search)
-      if (statusFilter) params.append('status', statusFilter)
-      if (conditionFilter) params.append('condition', conditionFilter)
-      if (independentFilter) params.append('isIndependent', independentFilter)
-      if (brand) params.append('brand', brand)
-      if (type) params.append('type', type)
-      if (selectedTags.length > 0) {
-        params.append('tags', selectedTags.join(','))
-        params.append('tag_operator', tagOperator)
-      }
-      if (noTagsCategories.length > 0) params.append('no_tags_categories', noTagsCategories.join(','))
-      params.append('sortBy', sortBy)
-      params.append('sortOrder', sortOrder)
-      params.append('page', page.toString())
-      params.append('limit', limit.toString())
-
-      const response = await fetch(`/api/owned-vehicles?${params}`)
-
-      if (response.status === 401) {
-        console.error('Unauthorized access')
-        return
-      }
-
-      if (response.ok) {
-        const data: OwnedVehicleListApiOutput = await response.json()
-        setVehicles(data.ownedVehicles || [])
-        setPagination(data.pagination)
-      } else {
-        console.error('API Error:', response.status, response.statusText)
-        setVehicles([])
-        setPagination(null)
-      }
-    } catch (error) {
-      console.error('Failed to fetch owned vehicles:', error)
-      setVehicles([])
-      setPagination(null)
-    } finally {
-      setLoading(false)
-    }
-  }, [search, statusFilter, conditionFilter, independentFilter, brand, type, selectedTags, tagOperator, noTagsCategories, sortBy, sortOrder, page, limit, session, status])
-
-  useEffect(() => {
-    fetchVehicles()
-  }, [fetchVehicles])
-
-  // フィルタリセット
-  const handleResetFilters = () => {
-    setSearch('')
-    setStatusFilter('')
-    setConditionFilter('')
-    setIndependentFilter('')
-    setBrand('')
-    setType('')
-    setSelectedTags([])
-    setNoTagsCategories([])
-    setPage(1)
-  }
-
   const hasActiveFilters = search || statusFilter || conditionFilter || independentFilter || brand || type || selectedTags.length > 0 || noTagsCategories.length > 0
 
   const toggleSelected = (vehicleId: number) => {
     setSelectedIds(prev => {
       const next = new Set(prev)
       if (next.has(vehicleId)) next.delete(vehicleId)
-      else next.add(vehicleId)
+      else if (next.size < MAX_CONVERSION_COUNT) next.add(vehicleId)
       return next
     })
   }
@@ -142,7 +69,7 @@ export default function OwnedVehiclesPage() {
       alert(lines.join('\n'))
       setShowConvertModal(false)
       exitSelectMode()
-      fetchVehicles()
+      refresh()
     } catch (error) {
       console.error('Convert error:', error)
       alert('変換中にエラーが発生しました')
@@ -165,6 +92,7 @@ export default function OwnedVehiclesPage() {
           type="checkbox"
           aria-label="製品への変換対象に選択"
           checked={selectedIds.has(vehicle.id)}
+          disabled={!selectedIds.has(vehicle.id) && selectedIds.size >= MAX_CONVERSION_COUNT}
           onChange={() => toggleSelected(vehicle.id)}
           className="h-5 w-5 shrink-0 cursor-pointer"
         />
@@ -188,7 +116,7 @@ export default function OwnedVehiclesPage() {
         const data = await response.json()
         alert(`${data.deletedCount}両の保有車両と${data.deletedMaintenanceRecords}件の整備記録を削除しました`)
         setShowDeleteAllModal(false)
-        fetchVehicles()
+        refresh()
       } else {
         const error = await response.json()
         alert(`削除に失敗しました: ${error.error}`)
@@ -233,7 +161,7 @@ export default function OwnedVehiclesPage() {
             type="text"
             placeholder="管理ID・車両名で検索"
             value={search}
-            onChange={(e) => setSearch(e.target.value)}
+            onChange={(e) => update({ search: e.target.value })}
             className="w-full border border-gray-300 rounded px-3 py-2 text-sm focus:ring-blue-500 focus:border-blue-500"
           />
         </div>
@@ -243,7 +171,7 @@ export default function OwnedVehiclesPage() {
           <div className="text-sm font-semibold text-gray-700 mb-3">ステータス</div>
           <select
             value={statusFilter}
-            onChange={(e) => setStatusFilter(e.target.value)}
+            onChange={(e) => update({ statusFilter: e.target.value })}
             className="w-full border border-gray-300 rounded px-3 py-2 text-sm focus:ring-blue-500 focus:border-blue-500"
           >
             <option value="">すべて</option>
@@ -258,7 +186,7 @@ export default function OwnedVehiclesPage() {
           <div className="text-sm font-semibold text-gray-700 mb-3">保管状態</div>
           <select
             value={conditionFilter}
-            onChange={(e) => setConditionFilter(e.target.value)}
+            onChange={(e) => update({ conditionFilter: e.target.value })}
             className="w-full border border-gray-300 rounded px-3 py-2 text-sm focus:ring-blue-500 focus:border-blue-500"
           >
             <option value="">すべて</option>
@@ -272,7 +200,7 @@ export default function OwnedVehiclesPage() {
           <div className="text-sm font-semibold text-gray-700 mb-3">車両タイプ</div>
           <select
             value={independentFilter}
-            onChange={(e) => setIndependentFilter(e.target.value)}
+            onChange={(e) => update({ independentFilter: e.target.value })}
             className="w-full border border-gray-300 rounded px-3 py-2 text-sm focus:ring-blue-500 focus:border-blue-500"
           >
             <option value="">すべて</option>
@@ -291,7 +219,7 @@ export default function OwnedVehiclesPage() {
                   type="radio"
                   name="brand"
                   checked={brand === b}
-                  onChange={() => setBrand(brand === b ? '' : b)}
+                  onChange={() => update({ brand: brand === b ? '' : b })}
                   className="mr-2"
                 />
                 {b}
@@ -309,7 +237,7 @@ export default function OwnedVehiclesPage() {
                 <input
                   type="checkbox"
                   checked={type === t.value}
-                  onChange={() => setType(type === t.value ? '' : t.value)}
+                  onChange={() => update({ type: type === t.value ? '' : t.value })}
                   className="mr-2"
                 />
                 {t.label}
@@ -324,16 +252,16 @@ export default function OwnedVehiclesPage() {
             selectedTags={selectedTags}
             operator={tagOperator}
             noTagsCategories={noTagsCategories}
-            onTagsChange={setSelectedTags}
-            onOperatorChange={setTagOperator}
-            onNoTagsCategoriesChange={setNoTagsCategories}
+            onTagsChange={value => update({ selectedTags: value })}
+            onOperatorChange={value => update({ tagOperator: value })}
+            onNoTagsCategoriesChange={value => update({ noTagsCategories: value })}
           />
         </div>
 
         {/* フィルタリセット */}
         {hasActiveFilters && (
           <button
-            onClick={handleResetFilters}
+            onClick={reset}
             className="w-full px-4 py-2 text-sm bg-red-500 text-white rounded hover:bg-red-600 transition-colors"
           >
             フィルタをクリア
@@ -371,10 +299,7 @@ export default function OwnedVehiclesPage() {
                 <label className="text-sm text-gray-700 whitespace-nowrap">表示件数:</label>
                 <select
                   value={limit}
-                  onChange={(e) => {
-                    setLimit(Number(e.target.value))
-                    setPage(1) // ページをリセット
-                  }}
+                  onChange={(e) => update({ limit: Number(e.target.value) })}
                   className="border border-gray-300 rounded px-2 py-1 text-sm"
                 >
                   <option value={10}>10件</option>
@@ -392,7 +317,7 @@ export default function OwnedVehiclesPage() {
                 <label className="text-sm text-gray-700 whitespace-nowrap">並び順:</label>
                 <select
                   value={sortBy}
-                  onChange={(e) => setSortBy(e.target.value)}
+                  onChange={(e) => update({ sortBy: e.target.value })}
                   className="border border-gray-300 rounded px-2 py-1 text-sm flex-1 sm:flex-none"
                 >
                   <option value="purchaseDate">購入日</option>
@@ -403,7 +328,7 @@ export default function OwnedVehiclesPage() {
                   <option value="category">分類順</option>
                 </select>
                 <button
-                  onClick={() => setSortOrder(sortOrder === 'asc' ? 'desc' : 'asc')}
+                  onClick={() => update({ sortOrder: sortOrder === 'asc' ? 'desc' : 'asc' })}
                   className="px-2 py-1 border border-gray-300 rounded text-sm hover:bg-gray-100"
                   title={sortOrder === 'asc' ? '昇順' : '降順'}
                 >
@@ -443,7 +368,7 @@ export default function OwnedVehiclesPage() {
                       disabled={selectedIds.size === 0}
                       className="bg-purple-600 text-white px-3 py-2 rounded text-sm hover:bg-purple-700 whitespace-nowrap disabled:opacity-50 disabled:cursor-not-allowed"
                     >
-                      変換 ({selectedIds.size}両)
+                      変換 ({selectedIds.size}両 / 上限{MAX_CONVERSION_COUNT}両)
                     </button>
                     <button
                       onClick={exitSelectMode}
@@ -466,7 +391,9 @@ export default function OwnedVehiclesPage() {
           </div>
         </div>
 
-        {loading ? (
+        {failed ? (
+            <p role="alert">一覧の取得に失敗しました。<button onClick={refresh}>再試行</button></p>
+          ) : loading ? (
           <div className="text-center py-8">
             <div className="animate-spin rounded-full h-32 w-32 border-b-2 border-blue-600 mx-auto"></div>
             <p className="mt-4 text-gray-600">読み込み中...</p>
