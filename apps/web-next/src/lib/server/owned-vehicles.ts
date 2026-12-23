@@ -4,7 +4,7 @@ import { prisma } from '@/lib/prisma'
 import { ownedVehicleInputToData, type OwnedVehicleInput } from '@/lib/contracts/owned-vehicle'
 import { ApiError } from '@/lib/server/api-errors'
 import { autoRegisterSetComponents } from '@/lib/owned-vehicle-utils'
-import { classifyProductMatch, productMatchQuery } from '@/lib/server/product-matching'
+import { requireProductMatch, productMatchQuery } from '@/lib/server/product-matching'
 
 export async function resolveProductId(
   client: Prisma.TransactionClient,
@@ -16,10 +16,10 @@ export async function resolveProductId(
       ...productMatchQuery(input.productBrand, input.productCode),
       select: { id: true }
     })
-    const match = classifyProductMatch(candidates)
-    if (match.status === 'not_found') throw new ApiError('一致する製品が見つかりません', 404, 'NOT_FOUND')
-    if (match.status === 'ambiguous') throw new ApiError('一致する製品が複数あります。製品一覧から選択してください', 409, 'CONFLICT')
-    return match.product.id
+    return requireProductMatch(candidates, {
+      missing: '一致する製品が見つかりません',
+      ambiguous: '一致する製品が複数あります。製品一覧から選択してください'
+    }).id
   }
   if (!input.productId) throw new ApiError('製品IDまたはメーカー・品番が必要です', 400, 'VALIDATION_ERROR')
   const product = await client.product.findUnique({ where: { id: input.productId }, select: { id: true } })

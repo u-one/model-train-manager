@@ -3,7 +3,7 @@ import { prisma } from '@/lib/prisma'
 import { getAuthContext } from '@/lib/server/auth'
 import { z } from 'zod'
 import { apiErrorJson, apiErrorResponse } from '@/lib/server/api-errors'
-import { classifyProductMatch, productMatchQuery } from '@/lib/server/product-matching'
+import { requireProductMatch, productMatchQuery } from '@/lib/server/product-matching'
 
 export async function POST(request: NextRequest) {
   try {
@@ -23,16 +23,12 @@ export async function POST(request: NextRequest) {
       ...productMatchQuery(brand, productCode),
       include: { realVehicles: true }
     })
-    const match = classifyProductMatch(candidates)
-
-    if (match.status === 'not_found') {
-      return apiErrorJson('マッチする製品が見つかりません', 404, 'NOT_FOUND', {
-        suggestion: '新しい製品として登録するか、メーカー・品番を確認してください'
-      })
-    }
-    if (match.status === 'ambiguous') return apiErrorJson('一致する製品が複数あります', 409, 'CONFLICT')
-
-    return NextResponse.json({ product: match.product })
+    const product = requireProductMatch(candidates, {
+      missing: 'マッチする製品が見つかりません',
+      suggestion: '新しい製品として登録するか、メーカー・品番を確認してください',
+      ambiguous: '一致する製品が複数あります'
+    })
+    return NextResponse.json({ product })
   } catch (error) {
     return apiErrorResponse(error, '製品を照合できませんでした')
   }
