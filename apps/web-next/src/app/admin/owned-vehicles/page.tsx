@@ -1,70 +1,19 @@
 'use client'
 
-import { useState, useEffect, useCallback } from 'react'
+import { useState } from 'react'
 import { Search, Trash2, AlertCircle } from 'lucide-react'
-import type { AdminOwnedVehicleApiOutput, PaginationApiOutput } from '@/lib/contracts/api'
+import { useAdminList } from '@/hooks/useAdminList'
 
 export default function AdminOwnedVehicles() {
-  const [ownedVehicles, setOwnedVehicles] = useState<AdminOwnedVehicleApiOutput[]>([])
-  const [loading, setLoading] = useState(true)
-  const [selectedIds, setSelectedIds] = useState<Set<number>>(new Set())
-  const [searchTerm, setSearchTerm] = useState('')
+  const {
+    rows: ownedVehicles, pagination, loading, failed, refresh,
+    searchTerm, handleSearchChange, page, changePage,
+    selectedIds, allSelected, handleSelectAll, toggleSelection
+  } = useAdminList('ownedVehicles')
   const [showDeleteDialog, setShowDeleteDialog] = useState(false)
   const [showDeleteAllDialog, setShowDeleteAllDialog] = useState(false)
   const [deleting, setDeleting] = useState(false)
   const [confirmText, setConfirmText] = useState('')
-  const [page, setPage] = useState(1)
-  const [pagination, setPagination] = useState<PaginationApiOutput | null>(null)
-
-  const fetchOwnedVehicles = useCallback(async () => {
-    setLoading(true)
-    try {
-      const params = new URLSearchParams()
-      params.append('includeUserAndProduct', 'true')
-      params.append('page', page.toString())
-      params.append('limit', '100')
-      if (searchTerm) params.append('search', searchTerm)
-
-      const response = await fetch(`/api/owned-vehicles?${params}`)
-      if (response.ok) {
-        const data = await response.json()
-        setOwnedVehicles(data.ownedVehicles)
-        setPagination(data.pagination)
-      }
-    } catch (error) {
-      console.error('Owned vehicles fetch error:', error)
-    } finally {
-      setLoading(false)
-    }
-  }, [page, searchTerm])
-
-  useEffect(() => {
-    fetchOwnedVehicles()
-  }, [fetchOwnedVehicles])
-
-  // 検索時にページをリセット
-  const handleSearchChange = (value: string) => {
-    setSearchTerm(value)
-    setPage(1)
-  }
-
-  const handleSelectAll = () => {
-    if (selectedIds.size === ownedVehicles.length) {
-      setSelectedIds(new Set())
-    } else {
-      setSelectedIds(new Set(ownedVehicles.map(v => v.id)))
-    }
-  }
-
-  const handleSelectVehicle = (id: number) => {
-    const newSelected = new Set(selectedIds)
-    if (newSelected.has(id)) {
-      newSelected.delete(id)
-    } else {
-      newSelected.add(id)
-    }
-    setSelectedIds(newSelected)
-  }
 
   const handleBulkDelete = async () => {
     if (selectedIds.size === 0) return
@@ -85,8 +34,7 @@ export default function AdminOwnedVehicles() {
 
       if (response.ok) {
         alert(`${result.deletedCount}件の保有車両を削除しました`)
-        setSelectedIds(new Set())
-        await fetchOwnedVehicles()
+        refresh()
       } else {
         alert(`削除エラー: ${result.error}\n${result.details || ''}`)
       }
@@ -118,8 +66,7 @@ export default function AdminOwnedVehicles() {
 
       if (response.ok) {
         alert(`全ての保有車両データ（${result.deletedCount}件）を削除しました`)
-        setSelectedIds(new Set())
-        await fetchOwnedVehicles()
+        refresh()
       } else {
         alert(`削除エラー: ${result.error}`)
       }
@@ -131,6 +78,15 @@ export default function AdminOwnedVehicles() {
       setShowDeleteAllDialog(false)
       setConfirmText('')
     }
+  }
+
+  if (failed) {
+    return (
+      <div role="alert">
+        一覧の取得に失敗しました。
+        <button onClick={refresh} className="ml-2 underline">再試行</button>
+      </div>
+    )
   }
 
   if (loading) {
@@ -161,6 +117,7 @@ export default function AdminOwnedVehicles() {
                 placeholder="製品名・メーカー・ユーザー名で検索"
                 value={searchTerm}
                 onChange={(e) => handleSearchChange(e.target.value)}
+                disabled={showDeleteDialog || showDeleteAllDialog}
                 className="pl-10 pr-4 py-2 border border-gray-300 rounded-md focus:ring-blue-500 focus:border-blue-500 w-full"
               />
             </div>
@@ -201,8 +158,9 @@ export default function AdminOwnedVehicles() {
           <div className="flex items-center">
             <input
               type="checkbox"
-              checked={selectedIds.size === ownedVehicles.length && ownedVehicles.length > 0}
+              checked={allSelected}
               onChange={handleSelectAll}
+              disabled={showDeleteDialog || showDeleteAllDialog}
               className="h-4 w-4 text-blue-600 focus:ring-blue-500 border-gray-300 rounded"
             />
             <span className="ml-2 text-sm font-medium text-gray-700">
@@ -256,7 +214,8 @@ export default function AdminOwnedVehicles() {
                     <input
                       type="checkbox"
                       checked={selectedIds.has(vehicle.id)}
-                      onChange={() => handleSelectVehicle(vehicle.id)}
+                      disabled={showDeleteDialog || showDeleteAllDialog}
+                      onChange={() => toggleSelection(vehicle.id)}
                       className="h-4 w-4 text-blue-600 focus:ring-blue-500 border-gray-300 rounded"
                     />
                   </td>
@@ -314,8 +273,8 @@ export default function AdminOwnedVehicles() {
         <div className="flex justify-center mt-6">
           <div className="flex items-center space-x-2">
             <button
-              onClick={() => setPage(page - 1)}
-              disabled={page === 1}
+              onClick={() => changePage(page - 1)}
+              disabled={showDeleteDialog || showDeleteAllDialog || page === 1}
               className="px-4 py-2 border border-gray-300 rounded-md text-gray-700 bg-white hover:bg-gray-50 disabled:bg-gray-100 disabled:text-gray-400 disabled:cursor-not-allowed transition-colors"
             >
               前へ
@@ -324,8 +283,8 @@ export default function AdminOwnedVehicles() {
               {page} / {pagination.totalPages}
             </span>
             <button
-              onClick={() => setPage(page + 1)}
-              disabled={page === pagination.totalPages}
+              onClick={() => changePage(page + 1)}
+              disabled={showDeleteDialog || showDeleteAllDialog || page === pagination.totalPages}
               className="px-4 py-2 border border-gray-300 rounded-md text-gray-700 bg-white hover:bg-gray-50 disabled:bg-gray-100 disabled:text-gray-400 disabled:cursor-not-allowed transition-colors"
             >
               次へ
@@ -335,7 +294,7 @@ export default function AdminOwnedVehicles() {
       )}
 
       {/* 削除確認ダイアログ */}
-      {showDeleteDialog && (
+      {showDeleteDialog && selectedIds.size > 0 && (
         <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
           <div className="bg-white rounded-lg p-6 max-w-md w-full mx-4">
             <div className="flex items-center space-x-3 mb-4">

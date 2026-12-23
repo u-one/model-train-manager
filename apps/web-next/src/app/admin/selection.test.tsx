@@ -1,0 +1,67 @@
+import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import AdminProducts from './products/page'
+import AdminOwnedVehicles from './owned-vehicles/page'
+
+afterEach(() => vi.unstubAllGlobals())
+
+describe.each([
+  { Page: AdminProducts, key: 'products', path: 'products', field: 'productIds' },
+  { Page: AdminOwnedVehicles, key: 'ownedVehicles', path: 'owned-vehicles', field: 'ownedVehicleIds' }
+])('管理画面 $key', ({ Page, key, path, field }) => {
+  function list(id: number) {
+    return Response.json({
+      [key]: [id, id + 1].map(id => ({
+        id, name: String(id), user: {}, purchasePriceIncludingTax: null,
+        createdAt: '2026-01-01', product: { name: String(id) }
+      })),
+      pagination: { total: 4, totalPages: 2 }
+    })
+  }
+
+  it('ページ移動と検索で選択を解除し、確認した表示行だけを送る', async () => {
+    const request = vi.fn()
+      .mockResolvedValueOnce(list(1))
+      .mockResolvedValueOnce(list(3))
+      .mockResolvedValueOnce(list(5))
+      .mockResolvedValueOnce(Response.json({ deletedCount: 1 }))
+      .mockResolvedValueOnce(list(6))
+    vi.stubGlobal('fetch', request)
+    vi.stubGlobal('alert', vi.fn())
+    render(<Page />)
+    fireEvent.click((await screen.findAllByRole('checkbox'))[0])
+    expect(screen.getByText('2件選択中')).toBeInTheDocument()
+    fireEvent.click(screen.getByText('次へ'))
+    const second = await screen.findAllByRole('checkbox')
+    second.forEach(box => expect(box).not.toBeChecked())
+    expect(screen.queryByText(/選択項目を削除/)).toBeNull()
+    fireEvent.click(second[1])
+    fireEvent.change(screen.getByRole('textbox'), { target: { value: 'test' } })
+    const filtered = await screen.findAllByRole('checkbox')
+    filtered.forEach(box => expect(box).not.toBeChecked())
+    expect(screen.getByText('前へ')).toBeDisabled()
+    fireEvent.click(filtered[2])
+    fireEvent.click(screen.getByText(/選択項目を削除/))
+    expect(screen.getByRole('textbox')).toBeDisabled()
+    fireEvent.click(screen.getByText('削除実行'))
+    expect(request).toHaveBeenCalledWith('/api/admin/' + path, expect.objectContaining({
+      method: 'DELETE', body: JSON.stringify({ [field]: [6] })
+    }))
+    await waitFor(() => expect(request).toHaveBeenCalledTimes(5))
+    expect(screen.queryByText(/選択項目を削除/)).toBeNull()
+  })
+
+  it('取得失敗時は前のページを操作できず、再試行で選択が復活しない', async () => {
+    vi.stubGlobal('fetch', vi.fn()
+      .mockResolvedValueOnce(list(1))
+      .mockResolvedValueOnce(new Response(null, { status: 500 }))
+      .mockResolvedValueOnce(list(1)))
+    render(<Page />)
+    fireEvent.click((await screen.findAllByRole('checkbox'))[1])
+    fireEvent.click(screen.getByText('次へ'))
+    await screen.findByRole('alert')
+    expect(screen.queryByRole('checkbox')).toBeNull()
+    fireEvent.click(screen.getByText('再試行'))
+    expect((await screen.findAllByRole('checkbox'))[1]).not.toBeChecked()
+  })
+})
