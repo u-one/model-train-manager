@@ -114,24 +114,19 @@ export function sortOwnedVehicleRows<T extends {
   product: { name: string; brand: string; productCode: string | null; type: string } | null
   independentVehicle: { name: string; brand: string | null; productCode: string | null; vehicleType: string | null } | null
 }>(rows: T[], sortBy: OwnedVehicleQuery['sortBy'], sortOrder: Prisma.SortOrder): T[] {
-  if (!['name', 'productCode', 'category'].includes(sortBy)) return rows
+  if (sortBy !== 'name' && sortBy !== 'productCode' && sortBy !== 'category') return rows
   const collator = new Intl.Collator('ja', { numeric: true, sensitivity: 'base' })
-  const valueFor = (row: T) => {
-    const name = row.product?.name ?? row.independentVehicle?.name ?? ''
-    const brand = row.product?.brand ?? row.independentVehicle?.brand ?? ''
-    const productCode = row.product?.productCode ?? row.independentVehicle?.productCode ?? ''
-    const category = row.product?.type ?? row.independentVehicle?.vehicleType ?? ''
-    if (sortBy === 'name') return [name]
-    if (sortBy === 'productCode') return [brand, productCode]
-    return [category, brand, productCode]
-  }
-  return [...rows].sort((left, right) => {
-    const leftValues = valueFor(left)
-    const rightValues = valueFor(right)
-    for (let index = 0; index < leftValues.length; index++) {
-      const compared = collator.compare(leftValues[index], rightValues[index])
-      if (compared !== 0) return sortOrder === 'asc' ? compared : -compared
-    }
-    return left.id - right.id
-  })
+  const direction = sortOrder === 'asc' ? 1 : -1
+  const name = (row: T) => row.product?.name ?? row.independentVehicle?.name ?? ''
+  const brand = (row: T) => row.product?.brand ?? row.independentVehicle?.brand ?? ''
+  const code = (row: T) => row.product?.productCode ?? row.independentVehicle?.productCode ?? ''
+  const category = (row: T) => row.product?.type ?? row.independentVehicle?.vehicleType ?? ''
+  const compareCode = (a: T, b: T) =>
+    collator.compare(brand(a), brand(b)) || collator.compare(code(a), code(b))
+  const compare = {
+    name: (a: T, b: T) => collator.compare(name(a), name(b)),
+    productCode: compareCode,
+    category: (a: T, b: T) => collator.compare(category(a), category(b)) || compareCode(a, b)
+  }[sortBy]
+  return [...rows].sort((a, b) => direction * compare(a, b) || a.id - b.id)
 }

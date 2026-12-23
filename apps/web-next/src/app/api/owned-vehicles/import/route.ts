@@ -41,10 +41,16 @@ export async function POST(request: NextRequest) {
     ])
     const existingManagementIds = new Set(existingVehicles.map(vehicle => vehicle.managementId))
     const productMatches = new Map<string, typeof products>()
+    for (const row of rows) {
+      if (row.productBrand && row.productCode) {
+        productMatches.set(productMatchKey(row.productBrand, row.productCode), [])
+      }
+    }
+    // CSVに登場する組み合わせだけを保持し、曖昧と分かる2件で打ち切る。
     for (const product of products) {
       if (!product.productCode) continue
-      const key = productMatchKey(product.brand, product.productCode)
-      productMatches.set(key, [...(productMatches.get(key) ?? []), product])
+      const matches = productMatches.get(productMatchKey(product.brand, product.productCode))
+      if (matches && matches.length < 2) matches.push(product)
     }
 
     const seenManagementIds = new Set<string>()

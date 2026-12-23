@@ -1,3 +1,4 @@
+import { MAX_CONVERSION_COUNT } from '@/constants/conversion'
 import { NextRequest, NextResponse } from 'next/server'
 import { z } from 'zod'
 import { getAuthContext } from '@/lib/server/auth'
@@ -14,7 +15,7 @@ export async function POST(request: NextRequest) {
     if (!auth.user) return apiErrorJson('ユーザーが見つかりません', 404, 'NOT_FOUND')
 
     const parsed = z.object({
-      ownedVehicleIds: z.array(z.number().int().positive()).min(1).max(200).refine(ids => new Set(ids).size === ids.length)
+      ownedVehicleIds: z.array(z.number().int().positive()).min(1).max(MAX_CONVERSION_COUNT).refine(ids => new Set(ids).size === ids.length)
     }).strict().safeParse(await request.json())
     if (!parsed.success) return apiErrorResponse(parsed.error, '一括変換の入力値を確認してください')
 
