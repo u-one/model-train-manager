@@ -1,5 +1,6 @@
 'use client'
 
+import AdminDeleteDialog from '@/components/admin/AdminDeleteDialog'
 import { useState } from 'react'
 import { Search, Trash2, AlertCircle } from 'lucide-react'
 import { useAdminList } from '@/hooks/useAdminList'
@@ -10,75 +11,7 @@ export default function AdminProducts() {
     searchTerm, handleSearchChange, page, changePage,
     selectedIds, allSelected, handleSelectAll, toggleSelection
   } = useAdminList('products')
-  const [showDeleteDialog, setShowDeleteDialog] = useState(false)
-  const [showDeleteAllDialog, setShowDeleteAllDialog] = useState(false)
-  const [deleting, setDeleting] = useState(false)
-  const [confirmText, setConfirmText] = useState('')
-
-  const handleBulkDelete = async () => {
-    if (selectedIds.size === 0) return
-
-    setDeleting(true)
-    try {
-      const response = await fetch('/api/admin/products', {
-        method: 'DELETE',
-        headers: {
-          'Content-Type': 'application/json'
-        },
-        body: JSON.stringify({
-          productIds: Array.from(selectedIds)
-        })
-      })
-
-      const result = await response.json()
-
-      if (response.ok) {
-        alert(`${result.deletedCount}件の製品を削除しました`)
-        refresh()
-      } else {
-        alert(`削除エラー: ${result.error}\n${result.details || ''}`)
-      }
-    } catch (error) {
-      alert('削除処理でエラーが発生しました')
-      console.error('Bulk delete error:', error)
-    } finally {
-      setDeleting(false)
-      setShowDeleteDialog(false)
-    }
-  }
-
-  const handleDeleteAll = async () => {
-    if (confirmText !== '全削除') {
-      alert('確認文字列が正しくありません')
-      return
-    }
-
-    setDeleting(true)
-    try {
-      const response = await fetch('/api/admin/products/delete-all', {
-        method: 'DELETE',
-        headers: {
-          'Content-Type': 'application/json'
-        }
-      })
-
-      const result = await response.json()
-
-      if (response.ok) {
-        alert(`全ての製品データ（${result.deletedCount}件）を削除しました`)
-        refresh()
-      } else {
-        alert(`削除エラー: ${result.error}`)
-      }
-    } catch (error) {
-      alert('削除処理でエラーが発生しました')
-      console.error('Delete all error:', error)
-    } finally {
-      setDeleting(false)
-      setShowDeleteAllDialog(false)
-      setConfirmText('')
-    }
-  }
+  const [scope, setScope] = useState<'selected' | 'all' | null>(null)
 
   if (failed) {
     return (
@@ -117,7 +50,7 @@ export default function AdminProducts() {
                 placeholder="製品名・メーカー・品番で検索"
                 value={searchTerm}
                 onChange={(e) => handleSearchChange(e.target.value)}
-                disabled={showDeleteDialog || showDeleteAllDialog}
+                disabled={scope !== null}
                 className="pl-10 pr-4 py-2 border border-gray-300 rounded-md focus:ring-blue-500 focus:border-blue-500 w-full"
               />
             </div>
@@ -126,7 +59,8 @@ export default function AdminProducts() {
           <div className="flex items-center space-x-3">
             {selectedIds.size > 0 && (
               <button
-                onClick={() => setShowDeleteDialog(true)}
+                disabled={scope !== null}
+                onClick={() => setScope('selected')}
                 className="bg-red-600 text-white px-4 py-2 rounded-md hover:bg-red-700 flex items-center space-x-2"
               >
                 <Trash2 className="h-4 w-4" />
@@ -135,7 +69,8 @@ export default function AdminProducts() {
             )}
 
             <button
-              onClick={() => setShowDeleteAllDialog(true)}
+              disabled={scope !== null}
+                onClick={() => setScope('all')}
               className="bg-red-800 text-white px-4 py-2 rounded-md hover:bg-red-900 flex items-center space-x-2"
             >
               <AlertCircle className="h-4 w-4" />
@@ -160,7 +95,7 @@ export default function AdminProducts() {
               type="checkbox"
               checked={allSelected}
               onChange={handleSelectAll}
-              disabled={showDeleteDialog || showDeleteAllDialog}
+              disabled={scope !== null}
               className="h-4 w-4 text-blue-600 focus:ring-blue-500 border-gray-300 rounded"
             />
             <span className="ml-2 text-sm font-medium text-gray-700">
@@ -208,7 +143,7 @@ export default function AdminProducts() {
                     <input
                       type="checkbox"
                       checked={selectedIds.has(product.id)}
-                      disabled={showDeleteDialog || showDeleteAllDialog}
+                      disabled={scope !== null}
                       onChange={() => toggleSelection(product.id)}
                       className="h-4 w-4 text-blue-600 focus:ring-blue-500 border-gray-300 rounded"
                     />
@@ -252,7 +187,7 @@ export default function AdminProducts() {
           <div className="flex items-center space-x-2">
             <button
               onClick={() => changePage(page - 1)}
-              disabled={showDeleteDialog || showDeleteAllDialog || page === 1}
+              disabled={scope !== null || page === 1}
               className="px-4 py-2 border border-gray-300 rounded-md text-gray-700 bg-white hover:bg-gray-50 disabled:bg-gray-100 disabled:text-gray-400 disabled:cursor-not-allowed transition-colors"
             >
               前へ
@@ -262,7 +197,7 @@ export default function AdminProducts() {
             </span>
             <button
               onClick={() => changePage(page + 1)}
-              disabled={showDeleteDialog || showDeleteAllDialog || page === pagination.totalPages}
+              disabled={scope !== null || page === pagination.totalPages}
               className="px-4 py-2 border border-gray-300 rounded-md text-gray-700 bg-white hover:bg-gray-50 disabled:bg-gray-100 disabled:text-gray-400 disabled:cursor-not-allowed transition-colors"
             >
               次へ
@@ -271,94 +206,9 @@ export default function AdminProducts() {
         </div>
       )}
 
-      {/* 削除確認ダイアログ */}
-      {showDeleteDialog && selectedIds.size > 0 && (
-        <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
-          <div className="bg-white rounded-lg p-6 max-w-md w-full mx-4">
-            <div className="flex items-center space-x-3 mb-4">
-              <AlertCircle className="h-6 w-6 text-red-500" />
-              <h3 className="text-lg font-semibold text-gray-900">製品削除の確認</h3>
-            </div>
-
-            <p className="text-gray-600 mb-6">
-              選択した{selectedIds.size}件の製品を削除します。
-              <br />
-              <strong className="text-red-600">この操作は取り消せません。</strong>
-            </p>
-
-            <div className="flex space-x-3">
-              <button
-                onClick={handleBulkDelete}
-                disabled={deleting}
-                className="flex-1 bg-red-600 text-white px-4 py-2 rounded-md hover:bg-red-700 disabled:opacity-50"
-              >
-                {deleting ? '削除中...' : '削除実行'}
-              </button>
-              <button
-                onClick={() => setShowDeleteDialog(false)}
-                disabled={deleting}
-                className="flex-1 bg-gray-300 text-gray-700 px-4 py-2 rounded-md hover:bg-gray-400 disabled:opacity-50"
-              >
-                キャンセル
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* 全削除確認ダイアログ */}
-      {showDeleteAllDialog && (
-        <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
-          <div className="bg-white rounded-lg p-6 max-w-md w-full mx-4">
-            <div className="flex items-center space-x-3 mb-4">
-              <AlertCircle className="h-6 w-6 text-red-500" />
-              <h3 className="text-lg font-semibold text-gray-900">全製品削除の確認</h3>
-            </div>
-
-            <div className="mb-6">
-              <p className="text-gray-600 mb-4">
-                <strong className="text-red-600">すべての製品データを削除します。</strong>
-                <br />
-                この操作により、全ての製品情報と関連する保有車両データがすべて削除されます。
-                <br />
-                <strong className="text-red-600">この操作は取り消せません。</strong>
-              </p>
-
-              <div className="bg-red-50 border border-red-200 rounded-md p-3 mb-4">
-                <p className="text-sm text-red-800">
-                  続行するには下記に「<strong>全削除</strong>」と入力してください：
-                </p>
-                <input
-                  type="text"
-                  value={confirmText}
-                  onChange={(e) => setConfirmText(e.target.value)}
-                  placeholder="全削除"
-                  className="mt-2 w-full px-3 py-2 border border-red-300 rounded-md focus:ring-red-500 focus:border-red-500"
-                />
-              </div>
-            </div>
-
-            <div className="flex space-x-3">
-              <button
-                onClick={handleDeleteAll}
-                disabled={deleting || confirmText !== '全削除'}
-                className="flex-1 bg-red-600 text-white px-4 py-2 rounded-md hover:bg-red-700 disabled:opacity-50 disabled:cursor-not-allowed"
-              >
-                {deleting ? '削除中...' : '全削除実行'}
-              </button>
-              <button
-                onClick={() => {
-                  setShowDeleteAllDialog(false)
-                  setConfirmText('')
-                }}
-                disabled={deleting}
-                className="flex-1 bg-gray-300 text-gray-700 px-4 py-2 rounded-md hover:bg-gray-400 disabled:opacity-50"
-              >
-                キャンセル
-              </button>
-            </div>
-          </div>
-        </div>
+      {scope && (
+        <AdminDeleteDialog target="products" scope={scope} selectedIds={selectedIds}
+          onClose={() => setScope(null)} refresh={refresh} />
       )}
     </div>
   )

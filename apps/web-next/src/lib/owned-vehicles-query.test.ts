@@ -57,3 +57,14 @@ describe('owned-vehicles-query', () => {
     expect(() => parseOwnedVehicleQuery(new URLSearchParams({ status: 'INVALID' }))).toThrow()
   })
 })
+
+it('品番と分類は降順でも同値のIDを昇順に保つ', () => {
+  const rows = [3, 1, 2].map(id => ({
+    id, product: null,
+    independentVehicle: { name: '', brand: 'KATO', productCode: id === 3 ? '10' : '2', vehicleType: '電車' }
+  }))
+  for (const key of ['productCode', 'category'] as const) {
+    expect(sortOwnedVehicleRows(rows, key, 'desc').map(row => row.id)).toEqual([3, 1, 2])
+    expect(sortOwnedVehicleRows(rows, key, 'asc').map(row => row.id)).toEqual([1, 2, 3])
+  }
+})

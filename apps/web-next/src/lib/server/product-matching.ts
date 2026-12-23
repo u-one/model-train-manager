@@ -1,4 +1,5 @@
 import 'server-only'
+import { ApiError } from './api-errors'
 
 type ProductMatch<T> =
   | { status: 'not_found' }
@@ -25,4 +26,19 @@ export function productMatchQuery(brand: string, productCode: string) {
 // メーカーと品番に区切り文字を含む場合も別の組み合わせと混同しない。
 export function productMatchKey(brand: string, productCode: string) {
   return JSON.stringify([brand.toLowerCase(), productCode.toLowerCase()])
+}
+
+// 照合APIと通常登録はいずれも一意の製品が必須。エラーの文言は入口ごとに維持する。
+export function requireProductMatch<T>(candidates: readonly T[], errors: {
+  missing: string
+  ambiguous: string
+  suggestion?: string
+}): T {
+  const match = classifyProductMatch(candidates)
+  if (match.status === 'not_found') {
+    const details = errors.suggestion ? { suggestion: errors.suggestion } : undefined
+    throw new ApiError(errors.missing, 404, 'NOT_FOUND', details)
+  }
+  if (match.status === 'ambiguous') throw new ApiError(errors.ambiguous, 409, 'CONFLICT')
+  return match.product
 }

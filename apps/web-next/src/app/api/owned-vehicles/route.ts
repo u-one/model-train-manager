@@ -1,8 +1,9 @@
 import { NextRequest } from 'next/server'
+import { listOwnedVehicles } from '@/lib/server/list-owned-vehicles'
 import { prisma } from '@/lib/prisma'
 import { isAdminUser } from '@/lib/admin-auth'
 import { getAuthContext } from '@/lib/server/auth'
-import { parseOwnedVehicleQuery, buildUserWhereClause, buildAdminWhereClause, buildOrderBy, sortOwnedVehicleRows } from '@/lib/owned-vehicles-query'
+import { parseOwnedVehicleQuery, buildAdminWhereClause } from '@/lib/owned-vehicles-query'
 import { ownedVehicleInputSchema } from '@/lib/contracts/owned-vehicle'
 import { apiErrorJson, apiErrorResponse } from '@/lib/server/api-errors'
 import { createOwnedVehicle } from '@/lib/server/owned-vehicles'
@@ -31,28 +32,7 @@ export async function GET(request: NextRequest) {
       }
 
       const { page, limit } = query
-      const offset = (page - 1) * limit
-      const where = buildUserWhereClause(user.id, query)
-      const orderBy = buildOrderBy(query.sortBy, query.sortOrder)
-
-      const include = {
-        product: { include: { realVehicles: true, productTags: { include: { tag: true } } } },
-        independentVehicle: true,
-        maintenanceRecords: { orderBy: { maintenanceDate: 'desc' as const }, take: 3 }
-      } as const
-      const displaySort = ['name', 'productCode', 'category'].includes(query.sortBy)
-      const [rows, total] = await Promise.all([
-        prisma.ownedVehicle.findMany({
-          where,
-          include,
-          orderBy: displaySort ? { id: 'asc' } : orderBy,
-          ...(displaySort ? {} : { skip: offset, take: limit })
-        }),
-        prisma.ownedVehicle.count({ where })
-      ])
-      const ownedVehicles = displaySort
-        ? sortOwnedVehicleRows(rows, query.sortBy, query.sortOrder).slice(offset, offset + limit)
-        : rows
+      const { ownedVehicles, total } = await listOwnedVehicles(user.id, query)
 
       return apiJsonAs<OwnedVehicleListApiOutput>()({
         ownedVehicles,
