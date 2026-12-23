@@ -5,8 +5,10 @@ import { POST } from './route'
 const mocks = vi.hoisted(() => ({ auth: vi.fn(), findVehicle: vi.fn(), create: vi.fn() }))
 vi.mock('@/lib/prisma', () => ({
   prisma: {
-    ownedVehicle: { findFirst: mocks.findVehicle },
-    maintenanceRecord: { create: mocks.create }
+    $transaction: (run: (tx: unknown) => unknown) => run({
+      ownedVehicle: { findFirst: mocks.findVehicle },
+      maintenanceRecord: { create: mocks.create }
+    })
   }
 }))
 vi.mock('@/lib/server/auth', () => ({ getAuthContext: mocks.auth }))

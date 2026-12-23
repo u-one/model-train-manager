@@ -1,5 +1,5 @@
 import { NextRequest } from 'next/server'
-import { prisma } from '@/lib/prisma'
+import { addMaintenanceRecord } from '@/lib/server/maintenance'
 import { getAuthContext } from '@/lib/server/auth'
 import { maintenanceRecordInputSchema } from '@/lib/contracts/maintenance-record'
 import { apiErrorJson, apiErrorResponse } from '@/lib/server/api-errors'
@@ -22,19 +22,7 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
     const parsed = maintenanceRecordInputSchema.safeParse(await request.json())
     if (!parsed.success) return apiErrorResponse(parsed.error, '入力値を確認してください')
 
-    const ownedVehicle = await prisma.ownedVehicle.findFirst({
-      where: { id, userId: auth.user.id },
-      select: { id: true }
-    })
-    if (!ownedVehicle) return apiErrorJson('保有車両が見つかりません', 404, 'NOT_FOUND')
-
-    const record = await prisma.maintenanceRecord.create({
-      data: {
-        ownedVehicleId: ownedVehicle.id,
-        maintenanceDate: new Date(`${parsed.data.maintenanceDate}T00:00:00.000Z`),
-        content: parsed.data.content
-      }
-    })
+    const record = await addMaintenanceRecord(id, auth.user.id, parsed.data)
     return apiJson(record, { status: 201 })
   } catch (error) {
     return apiErrorResponse(error, '整備記録を追加できませんでした')

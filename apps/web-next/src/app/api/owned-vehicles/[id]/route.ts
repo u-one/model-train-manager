@@ -65,7 +65,7 @@ export async function GET(request: NextRequest, { params }: RouteParams) {
         },
         independentVehicle: true,
         maintenanceRecords: {
-          orderBy: { maintenanceDate: 'desc' }
+          orderBy: [{ maintenanceDate: 'desc' }, { id: 'desc' }]
         }
       }
     })
