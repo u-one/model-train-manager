@@ -1,176 +1,25 @@
 'use client'
 
 import { useCatalogList } from '@/hooks/useCatalogList'
-import { useState } from 'react'
+import CatalogLayout from '@/components/catalog/CatalogLayout'
+import ProductResults from '@/components/catalog/ProductResults'
 import { useRouter } from 'next/navigation'
 import { useSession } from 'next-auth/react'
-import ProductCard from '@/components/ProductCard'
-import ProductListItem from '@/components/ProductListItem'
 import ViewModeToggle from '@/components/ViewModeToggle'
-import TagFilter from '@/components/TagFilter'
-import BulkTagEditDialog from '@/components/BulkTagEditDialog'
 import Pagination from '@/components/Pagination'
 import { useViewMode } from '@/hooks/useViewMode'
-import { Tags } from 'lucide-react'
-import { PRODUCT_TYPES, PRODUCT_TYPE_SET_SINGLE } from '@/constants/productTypes'
-
 
 export default function ProductsPage() {
   const router = useRouter()
   const { data: session } = useSession()
   const { params, update, reset, setPage, refresh, data, loading, failed } =
     useCatalogList('products')
-  const { search, brand, type, selectedTags, noTagsCategories, tagOperator, sortBy, sortOrder, page,
-    showSetSingle } = params
+  const { sortBy, sortOrder, page } = params
   const products = data?.products ?? []
   const pagination = data?.pagination
   const { viewMode, setViewMode } = useViewMode()
-  const [selectedIds, setSelectedIds] = useState<Set<number>>(new Set())
-  const [showBulkTagDialog, setShowBulkTagDialog] = useState(false)
-  const [isMobileFilterOpen, setIsMobileFilterOpen] = useState(false)
-
-  const handleProductClick = (productId: number) => {
-    router.push(`/products/${productId}`)
-  }
-
-  const handleSelectAll = () => {
-    if (products.every(product => selectedIds.has(product.id))) {
-      setSelectedIds(new Set())
-    } else {
-      setSelectedIds(new Set(products.map(p => p.id)))
-    }
-  }
-
-  const handleSelectProduct = (id: number, e: React.ChangeEvent<HTMLInputElement>) => {
-    e.stopPropagation()
-    const newSelected = new Set(selectedIds)
-    if (newSelected.has(id)) {
-      newSelected.delete(id)
-    } else {
-      newSelected.add(id)
-    }
-    setSelectedIds(newSelected)
-  }
-
-  const handleBulkTagComplete = () => {
-    setSelectedIds(new Set())
-    refresh()
-  }
-
-  const hasActiveFilters = search || brand || type || showSetSingle || selectedTags.length > 0 || noTagsCategories.length > 0
-
   return (
-    <div className="min-h-screen bg-gray-50">
-      {/* モバイル用フィルタボタン */}
-      <div className="lg:hidden bg-white border-b border-gray-200 p-4">
-        <button
-          onClick={() => setIsMobileFilterOpen(!isMobileFilterOpen)}
-          className="flex items-center justify-center w-full px-4 py-2 text-sm font-medium text-gray-700 bg-gray-100 border border-gray-300 rounded-md hover:bg-gray-200"
-        >
-          <svg className="w-4 h-4 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 4a1 1 0 011-1h16a1 1 0 011 1v2.586a1 1 0 01-.293.707l-6.414 6.414a1 1 0 00-.293.707V17l-4 4v-6.586a1 1 0 00-.293-.707L3.293 7.414A1 1 0 013 6.707V4z" />
-          </svg>
-          フィルタ {hasActiveFilters && <span className="ml-2 bg-blue-500 text-white text-xs px-2 py-1 rounded-full">●</span>}
-        </button>
-      </div>
-
-      <div className="flex">
-        {/* サイドバー（フィルタ） */}
-        <aside className={`
-          w-72 bg-gray-50 border-r border-gray-200 p-6 overflow-y-auto
-          lg:block
-          ${isMobileFilterOpen ? 'block' : 'hidden'}
-          lg:relative absolute top-0 left-0 h-full z-10 lg:z-auto
-        `}>
-        <h3 className="text-lg font-semibold text-gray-900 mb-4">検索・フィルタ</h3>
-
-        {/* 検索ボックス */}
-        <div className="mb-6">
-          <input
-            type="text"
-            placeholder="製品名、メーカー、品番で検索"
-            value={search}
-            onChange={(e) => update({ search: e.target.value })}
-            className="w-full border border-gray-300 rounded px-3 py-2 text-sm focus:ring-blue-500 focus:border-blue-500"
-          />
-        </div>
-
-        {/* メーカーフィルタ */}
-        <div className="mb-6">
-          <div className="text-sm font-semibold text-gray-700 mb-3">メーカー</div>
-          <div className="space-y-2">
-            {['KATO', 'TOMIX', 'マイクロエース', 'グリーンマックス', 'モデモ'].map((b) => (
-              <label key={b} className="flex items-center text-sm">
-                <input
-                  type="radio"
-                  name="brand"
-                  checked={brand === b}
-                  onChange={() => update({ brand: brand === b ? '' : b })}
-                  className="mr-2"
-                />
-                {b}
-              </label>
-            ))}
-          </div>
-        </div>
-
-        {/* 種別フィルタ */}
-        <div className="mb-6">
-          <div className="text-sm font-semibold text-gray-700 mb-3">種別</div>
-          <div className="space-y-2">
-            {PRODUCT_TYPES.map((t) => (
-              <label key={t.value} className="flex items-center text-sm">
-                <input
-                  type="checkbox"
-                  checked={type === t.value || (t.value === PRODUCT_TYPE_SET_SINGLE && showSetSingle)}
-                  onChange={() => {
-                    if (t.value === PRODUCT_TYPE_SET_SINGLE) {
-                      update({ showSetSingle: !showSetSingle })
-                    } else {
-                      update({ type: type === t.value ? '' : t.value })
-                    }
-                  }}
-                  className="mr-2"
-                />
-                {t.label}
-              </label>
-            ))}
-          </div>
-        </div>
-
-        {/* タグフィルタ */}
-        <div className="mb-6">
-          <TagFilter
-            selectedTags={selectedTags}
-            operator={tagOperator}
-            noTagsCategories={noTagsCategories}
-            onTagsChange={value => update({ selectedTags: value })}
-            onOperatorChange={value => update({ tagOperator: value })}
-            onNoTagsCategoriesChange={value => update({ noTagsCategories: value })}
-          />
-        </div>
-
-        {/* フィルタリセット */}
-        {hasActiveFilters && (
-          <button
-            onClick={reset}
-            className="w-full px-4 py-2 text-sm bg-red-500 text-white rounded hover:bg-red-600 transition-colors"
-          >
-            フィルタをクリア
-          </button>
-        )}
-
-        {/* モバイル用閉じるボタン */}
-        <div className="lg:hidden mt-6">
-          <button
-            onClick={() => setIsMobileFilterOpen(false)}
-            className="w-full px-4 py-2 text-sm bg-gray-600 text-white rounded hover:bg-gray-700 transition-colors"
-          >
-            フィルタを閉じる
-          </button>
-        </div>
-      </aside>
-
+    <CatalogLayout filters={params} update={update} reset={reset}>
       {/* メインコンテンツ */}
       <main className="flex-1 p-3 lg:p-6">
         {/* ヘッダー */}
@@ -234,34 +83,6 @@ export default function ProductsPage() {
           </div>
         </div>
 
-        {/* 一括操作ツールバー */}
-        {session && products.length > 0 && (
-          <div className="mb-4 flex items-center justify-between bg-white border border-gray-200 rounded-lg p-3">
-            <div className="flex items-center space-x-4">
-              <label className="flex items-center space-x-2 cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={products.every(product => selectedIds.has(product.id)) && products.length > 0}
-                  onChange={handleSelectAll}
-                  className="h-4 w-4 text-blue-600 focus:ring-blue-500 border-gray-300 rounded"
-                />
-                <span className="text-sm text-gray-700">
-                  全選択 ({selectedIds.size > 0 ? `${selectedIds.size}件選択中` : ''})
-                </span>
-              </label>
-            </div>
-            {selectedIds.size > 0 && (
-              <button
-                onClick={() => setShowBulkTagDialog(true)}
-                className="flex items-center space-x-2 px-4 py-2 bg-blue-600 text-white rounded hover:bg-blue-700 transition-colors"
-              >
-                <Tags className="w-4 h-4" />
-                <span>一括タグ編集</span>
-              </button>
-            )}
-          </div>
-        )}
-
         {failed ? (
             <p role="alert">一覧の取得に失敗しました。<button onClick={refresh}>再試行</button></p>
           ) : loading ? (
@@ -271,71 +92,7 @@ export default function ProductsPage() {
           </div>
         ) : (
           <>
-            {viewMode === 'list' ? (
-              <div className="bg-white border border-gray-200 rounded-lg overflow-hidden">
-                {products.length === 0 ? (
-                  <div className="text-center py-12">
-                    <p className="text-gray-500">製品が見つかりませんでした</p>
-                  </div>
-                ) : (
-                  <div className="divide-y divide-gray-200">
-                    {products.map((product) => (
-                      <div
-                        key={product.id}
-                        className="flex items-center hover:bg-gray-50 transition-colors"
-                      >
-                        {session && (
-                          <div className="pl-4">
-                            <input
-                              type="checkbox"
-                              checked={selectedIds.has(product.id)}
-                              onChange={(e) => handleSelectProduct(product.id, e)}
-                              onClick={(e) => e.stopPropagation()}
-                              className="h-4 w-4 text-blue-600 focus:ring-blue-500 border-gray-300 rounded"
-                            />
-                          </div>
-                        )}
-                        <div className="flex-1 cursor-pointer" onClick={() => handleProductClick(product.id)}>
-                          <ProductListItem
-                            product={product}
-                            onClick={() => {}}
-                          />
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                )}
-              </div>
-            ) : (
-              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
-                {products.length === 0 ? (
-                  <div className="col-span-full text-center py-12">
-                    <p className="text-gray-500">製品が見つかりませんでした</p>
-                  </div>
-                ) : (
-                  products.map((product) => (
-                    <div key={product.id} className="relative">
-                      {session && (
-                        <div className="absolute top-2 left-2 z-10">
-                          <input
-                            type="checkbox"
-                            checked={selectedIds.has(product.id)}
-                            onChange={(e) => handleSelectProduct(product.id, e)}
-                            onClick={(e) => e.stopPropagation()}
-                            className="h-5 w-5 text-blue-600 focus:ring-blue-500 border-gray-300 rounded shadow-sm"
-                          />
-                        </div>
-                      )}
-                      <ProductCard
-                        product={product}
-                        onClick={() => handleProductClick(product.id)}
-                      />
-                    </div>
-                  ))
-                )}
-              </div>
-            )}
-
+            <ProductResults products={products} viewMode={viewMode} refresh={refresh} />
             {/* ページネーション */}
             {pagination && (
               <Pagination
@@ -347,16 +104,6 @@ export default function ProductsPage() {
           </>
         )}
       </main>
-
-      {/* 一括タグ編集ダイアログ */}
-      {showBulkTagDialog && (
-        <BulkTagEditDialog
-          selectedProductIds={Array.from(selectedIds)}
-          onClose={() => setShowBulkTagDialog(false)}
-          onComplete={handleBulkTagComplete}
-        />
-      )}
-      </div>
-    </div>
+    </CatalogLayout>
   )
 }
