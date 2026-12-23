@@ -9,7 +9,7 @@ import type { ProductApiOutput } from '@/lib/contracts/api'
 import type { ViewMode } from '@/hooks/useViewMode'
 
 interface Props {
-  products: ProductApiOutput[]
+  products?: ProductApiOutput[]
   viewMode: ViewMode
   refresh: () => void
 }
@@ -19,6 +19,8 @@ export default function ProductResults({ products, viewMode, refresh }: Props) {
   const { data: session } = useSession()
   const [selectedIds, setSelectedIds] = useState<Set<number>>(new Set())
   const [showBulkTagDialog, setShowBulkTagDialog] = useState(false)
+
+  if (!products) return null
 
   const handleProductClick = (productId: number) => {
     router.push(`/products/${productId}`)

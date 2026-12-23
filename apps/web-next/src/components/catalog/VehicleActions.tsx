@@ -117,8 +117,8 @@ export default function VehicleActions({
         </button>
       )}
       {/* 独立車両の一括製品変換モーダル */}
-      <ConfirmModal
-        isOpen={showConvertModal}
+      {showConvertModal && <ConfirmModal
+        isOpen
         title="独立車両を製品に変換"
         message={
           <>
@@ -137,11 +137,11 @@ export default function VehicleActions({
         isProcessing={isConverting}
         processingText="変換中..."
         variant="info"
-      />
+      />}
 
       {/* 全削除確認モーダル */}
-      <ConfirmModal
-        isOpen={showDeleteAllModal}
+      {showDeleteAllModal && <ConfirmModal
+        isOpen
         title="全ての保有車両を削除"
         message={
           <>
@@ -160,7 +160,7 @@ export default function VehicleActions({
         isProcessing={isDeleting}
         processingText="削除中..."
         variant="danger"
-      />
+      />}
     </>
   )
 }

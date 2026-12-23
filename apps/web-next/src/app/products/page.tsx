@@ -15,7 +15,6 @@ export default function ProductsPage() {
   const { params, update, reset, setPage, refresh, data, loading, failed } =
     useCatalogList('products')
   const { sortBy, sortOrder, page } = params
-  const products = data?.products ?? []
   const pagination = data?.pagination
   const { viewMode, setViewMode } = useViewMode()
   return (
@@ -83,6 +82,7 @@ export default function ProductsPage() {
           </div>
         </div>
 
+        <ProductResults key={session?.user?.email} products={data?.products} viewMode={viewMode} refresh={refresh} />
         {failed ? (
             <p role="alert">一覧の取得に失敗しました。<button onClick={refresh}>再試行</button></p>
           ) : loading ? (
@@ -92,7 +92,6 @@ export default function ProductsPage() {
           </div>
         ) : (
           <>
-            <ProductResults products={products} viewMode={viewMode} refresh={refresh} />
             {/* ページネーション */}
             {pagination && (
               <Pagination

@@ -15,9 +15,18 @@ import { useViewMode } from '@/hooks/useViewMode'
 
 export default function OwnedVehiclesPage() {
   const { data: session, status } = useSession()
+  const owner = status === 'authenticated' ? session?.user?.email ?? '' : ''
+  return (
+    <AuthGuard requireAuth={true}>
+      <VehicleCatalog key={owner} owner={owner} />
+    </AuthGuard>
+  )
+}
+
+function VehicleCatalog({ owner }: { owner: string }) {
   const router = useRouter()
   const { params, update, reset, setPage, refresh, data, loading, failed } =
-    useCatalogList('owned-vehicles', status === 'authenticated' ? session?.user?.email ?? '' : '')
+    useCatalogList('owned-vehicles', owner)
   const { sortBy, sortOrder, page, limit } = params
   const vehicles = data?.ownedVehicles ?? []
   const pagination = data?.pagination
@@ -34,7 +43,6 @@ export default function OwnedVehiclesPage() {
   }
 
   return (
-    <AuthGuard requireAuth={true}>
     <CatalogLayout owned filters={params} update={update} reset={reset}>
       {/* メインコンテンツ */}
       <main className="flex-1 p-3 lg:p-6">
@@ -147,6 +155,5 @@ export default function OwnedVehiclesPage() {
         )}
       </main>
     </CatalogLayout>
-    </AuthGuard>
   )
 }
