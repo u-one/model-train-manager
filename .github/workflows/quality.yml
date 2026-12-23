@@ -1,0 +1,62 @@
+name: Quality
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  quality:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: apps/web-next
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # pull_request のマージコミットと比較元の親を取得する
+          fetch-depth: 2
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: apps/web-next/package-lock.json
+      - run: npm ci
+        id: install
+      - run: node --test scripts/quality-report.test.mjs
+
+      - name: Install scc 4.1.0
+        if: github.event_name == 'pull_request'
+        run: |
+          curl -fsSL --retry 3 https://github.com/boyter/scc/releases/download/v4.1.0/scc_Linux_x86_64.tar.gz -o "$RUNNER_TEMP/scc.tar.gz"
+          echo "c7328436d3027f4357d3d7853f7dc3ac2bbcb4ca08f1adad91a27c593884079b  $RUNNER_TEMP/scc.tar.gz" > "$RUNNER_TEMP/scc.sha256"
+          sha256sum --check "$RUNNER_TEMP/scc.sha256"
+          tar -xzf "$RUNNER_TEMP/scc.tar.gz" -C "$RUNNER_TEMP" scc
+
+      - name: Compare implementation and test metrics
+        if: github.event_name == 'pull_request'
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          git worktree add --detach "$RUNNER_TEMP/base" "$BASE_SHA"
+          "$RUNNER_TEMP/scc" --by-file --format json --output "$RUNNER_TEMP/before.json" "$RUNNER_TEMP/base/apps/web-next/src"
+          "$RUNNER_TEMP/scc" --by-file --format json --output "$RUNNER_TEMP/after.json" src
+          node scripts/quality-report.mjs scc "$RUNNER_TEMP/before.json" "$RUNNER_TEMP/after.json"
+
+      - name: Lint
+        id: lint
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: npm run lint -- --format json --output-file "$RUNNER_TEMP/eslint.json"
+      - name: Show ESLint findings
+        if: ${{ !cancelled() && steps.lint.outcome != 'skipped' }}
+        run: node scripts/quality-report.mjs eslint "$RUNNER_TEMP/eslint.json"
+      - name: Type check
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: npm run type-check
+      - name: Production build
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: npm run build
