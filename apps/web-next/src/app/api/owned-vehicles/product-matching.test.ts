@@ -22,7 +22,10 @@ vi.mock('@/lib/prisma', () => ({
 vi.mock('@/lib/server/auth', () => ({
   getAuthContext: async () => ({ session: { user: { email: 'test@example.com' } }, user: { id: 7 } })
 }))
-vi.mock('@/lib/csv-parser', () => ({ parseOwnedVehicleCSV: mocks.parse }))
+vi.mock('@/lib/csv-parser', async importOriginal => ({
+  ...await importOriginal<typeof import('@/lib/csv-parser')>(),
+  parseOwnedVehicleCSV: mocks.parse
+}))
 vi.mock('@/lib/server/owned-vehicles', async importOriginal => ({
   ...await importOriginal<typeof import('@/lib/server/owned-vehicles')>(),
   createOwnedVehicleInTransaction: mocks.createVehicle

@@ -51,7 +51,7 @@ export default function ImportPage() {
             <div>
               <h3 className="font-medium text-blue-800">製品情報CSV</h3>
               <p className="text-sm text-blue-700 mt-1">
-                列順: 行番号, ブランド, 品番, parentCode, 種別, 商品名, 税抜, 税込, 発売日, URL, 詳細, タグ, JAN, JAN, icon, 製造番号など, 製造番号など, 車両数
+                列順: ブランド, 品番, parentCode, 種別, 商品名, 税抜, 税込, 発売日, URL, 詳細, タグ, JAN, JAN, icon, 製造番号など, 製造番号など, 車両数
               </p>
               <p className="text-xs text-blue-600 mt-1">
                 ※ 種別は「単品」「セット」「セット単品」のいずれか<br />
@@ -62,13 +62,13 @@ export default function ImportPage() {
             <div>
               <h3 className="font-medium text-blue-800">保有車両CSV</h3>
               <p className="text-sm text-blue-700 mt-1">
-                列順: 行番号, No, 分類, 系統, , , セット/単品, 形式, メーカー, 品番, 定価, 購入価格(税抜), (税込), 入手場所, 購入日, ID, , 備考１, ケース有無, 備考２
+                列順: No, 分類, 系統, , , セット/単品, 形式, メーカー, 品番, 定価, 購入価格(税抜), (税込), 入手場所, 購入日, ID, , 備考１, ケース有無, 備考２
               </p>
               <p className="text-xs text-blue-600 mt-1">
-                ※ 管理IDはIDまたはNoを使用<br />
-                ※ ケース有無: 「ケースなし」以外は「ケースあり」として扱う<br />
+                ※ 管理IDはID列を使用（空欄可）<br />
+                ※ ケース有無: 「ケースなし」「なし」以外は「ケースあり」として扱う<br />
                 ※ 購入日: YYYY/MM/DD形式<br />
-                ※ 1行目は行番号、2行目はヘッダー、3行目以降がデータ<br />
+                ※ 1行目はヘッダー、2行目以降がデータ<br />
                 ※ 自動的に10行ごとにチャンク分割してアップロードされます
               </p>
             </div>

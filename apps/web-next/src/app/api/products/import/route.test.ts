@@ -209,3 +209,20 @@ describe('POST /api/products/import', () => {
     })
 
 })
+
+it('区切り文字を含むメーカー・品番を区別し、大文字小文字だけが異なる重複を除外する', async () => {
+    const { POST } = await import('./route')
+    const { getServerSession } = await import('next-auth')
+    vi.mocked(getServerSession).mockResolvedValue(defaultUser as never)
+    mockFindUser.mockResolvedValue({ id: 1, email: 'test@example.com' })
+    mockCreateImportedProduct.mockReset().mockResolvedValue({ id: 1 })
+    const csv = [
+        '1,2,3,4,5', 'ブランド,品番,親品番,種別,商品名',
+        'A:B,C,,単品,製品1', 'A,B:C,,単品,製品2', 'a,b:c,,単品,製品3'
+    ].join('\n')
+    const response = await POST(makeCsvFileRequest(csv))
+    expect((await response.json()).results).toMatchObject({
+        totalRows: 3, successCount: 2, errorCount: 1, errors: [expect.stringContaining('行 5:')]
+    })
+    expect(mockCreateImportedProduct).toHaveBeenCalledTimes(2)
+})
