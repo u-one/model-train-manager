@@ -5,6 +5,7 @@ import { getAuthContext } from '@/lib/server/auth'
 import { ownedVehicleInputSchema, type OwnedVehicleInput } from '@/lib/contracts/owned-vehicle'
 import { createOwnedVehicleInTransaction } from '@/lib/server/owned-vehicles'
 import { apiErrorJson, apiErrorResponse } from '@/lib/server/api-errors'
+import { classifyProductMatch, productMatchKey } from '@/lib/server/product-matching'
 
 export const maxDuration = 60
 
@@ -42,7 +43,7 @@ export async function POST(request: NextRequest) {
     const productMatches = new Map<string, typeof products>()
     for (const product of products) {
       if (!product.productCode) continue
-      const key = `${product.brand.toLocaleLowerCase()}:${product.productCode.toLocaleLowerCase()}`
+      const key = productMatchKey(product.brand, product.productCode)
       productMatches.set(key, [...(productMatches.get(key) ?? []), product])
     }
 
@@ -62,15 +63,15 @@ export async function POST(request: NextRequest) {
       let productId: number | undefined
       let independentVehicle: OwnedVehicleInput['independentVehicle']
       if (row.productBrand && row.productCode) {
-        const key = `${row.productBrand.toLocaleLowerCase()}:${row.productCode.toLocaleLowerCase()}`
-        const matches = productMatches.get(key) ?? []
-        if (matches.length > 1) {
+        const key = productMatchKey(row.productBrand, row.productCode)
+        const match = classifyProductMatch(productMatches.get(key) ?? [])
+        if (match.status === 'ambiguous') {
           errors.push(`行 ${rowNumber}: メーカー・品番に一致する製品が複数あるため、保有車両へ自動紐付けできません`)
           continue
         }
-        if (matches.length === 1) {
+        if (match.status === 'matched') {
           vehicleType = 'PRODUCT'
-          productId = matches[0].id
+          productId = match.product.id
         } else {
           independentVehicle = {
             name: row.productName || `${row.productBrand} ${row.productCode}`,

@@ -3,6 +3,7 @@ import type { Prisma } from '@prisma/client'
 import { prisma } from '@/lib/prisma'
 import { productInputToCreateData, productInputToUpdateData, type ProductInput } from '@/lib/contracts/product'
 import { ApiError } from '@/lib/server/api-errors'
+import { classifyProductMatch, productMatchKey, productMatchQuery } from '@/lib/server/product-matching'
 
 async function createProductRecord(
   tx: Prisma.TransactionClient,
@@ -201,7 +202,7 @@ export async function convertIndependentVehiclesToProducts(
       result.skipped.push({ ownedVehicleId: vehicle.id, reason: 'メーカーまたは品番が未設定です' })
       continue
     }
-    const key = `${brand.toLowerCase()}:${productCode.toLowerCase()}`
+    const key = productMatchKey(brand, productCode)
     groups.set(key, [...(groups.get(key) ?? []), vehicle])
   }
 
@@ -211,21 +212,18 @@ export async function convertIndependentVehiclesToProducts(
     const productCode = first.productCode!.trim()
     try {
       const outcome = await prisma.$transaction(async tx => {
-        const existing = await tx.product.findMany({
-          where: {
-            brand: { equals: brand, mode: 'insensitive' },
-            productCode: { equals: productCode, mode: 'insensitive' }
-          },
-          select: { id: true },
-          take: 2
+        const candidates = await tx.product.findMany({
+          ...productMatchQuery(brand, productCode),
+          select: { id: true }
         })
-        if (existing.length > 1) {
+        const match = classifyProductMatch(candidates)
+        if (match.status === 'ambiguous') {
           throw new ApiError('同じメーカー・品番の製品が複数あります', 409, 'CONFLICT')
         }
         let productId: number
         let created = false
-        if (existing.length === 1) {
-          productId = existing[0].id
+        if (match.status === 'matched') {
+          productId = match.product.id
         } else {
           const product = await createProductRecord(tx, {
             brand,
