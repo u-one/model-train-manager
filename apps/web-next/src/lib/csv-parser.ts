@@ -1,4 +1,4 @@
-import { StorageCondition, VehicleStatus } from "@prisma/client"
+import type { StorageCondition, VehicleStatus } from "@prisma/client"
 
 export interface ParsedCSVResult<T> {
   data: T[]
@@ -10,7 +10,7 @@ export interface ParsedCSVResult<T> {
 export interface ProductCSVRow {
   brand: string
   productCode: string | null
-  parentCode: string | null  // 追加: 親品番（セット単品用）
+  parentCode: string | null  // 親品番（セット単品用）
   name: string
   type: string // '単品' | 'セット' | 'セット単品'
   releaseYear: number | null
@@ -27,7 +27,7 @@ export interface ProductCSVRow {
 
 export interface OwnedVehicleCSVRow {
   managementId: string
-  productBrand: string | null // 新しく追加：メーカー
+  productBrand: string | null
   productCode: string | null
   productName: string | null
   independentName: string | null
@@ -54,315 +54,149 @@ function parseIntegerValue(value: string | null): number | null {
   return Number.isSafeInteger(parsed) ? parsed : null
 }
 
+export function isCSVFile(file: File) {
+  return file.type === 'text/csv' || file.name.toLowerCase().endsWith('.csv')
+}
+
 export function parseCSV(csvContent: string): string[][] {
-  const lines = csvContent.split('\n').filter(line => line.trim())
-  const rows: string[][] = []
+  return csvContent.split('\n').filter(line => line.trim()).map(parseLine)
+}
 
-  for (const line of lines) {
-    const row: string[] = []
-    let current = ''
-    let inQuotes = false
+function parseLine(line: string): string[] {
+  const row: string[] = []
+  let current = ''
+  let inQuotes = false
 
-    for (let i = 0; i < line.length; i++) {
-      const char = line[i]
-      const nextChar = line[i + 1]
+  for (let i = 0; i < line.length; i++) {
+    const char = line[i]
+    const nextChar = line[i + 1]
 
-      if (char === '"') {
-        if (inQuotes && nextChar === '"') {
-          current += '"'
-          i++
-        } else {
-          inQuotes = !inQuotes
-        }
-      } else if (char === ',' && !inQuotes) {
-        row.push(current.trim())
-        current = ''
+    if (char === '"') {
+      if (inQuotes && nextChar === '"') {
+        current += '"'
+        i++
       } else {
-        current += char
+        inQuotes = !inQuotes
       }
+    } else if (char === ',' && !inQuotes) {
+      row.push(current.trim())
+      current = ''
+    } else {
+      current += char
     }
-
-    row.push(current.trim())
-    rows.push(row)
   }
 
-  return rows
+  row.push(current.trim())
+  return row
 }
 
-export function parseProductCSV(csvContent: string): ParsedCSVResult<ProductCSVRow> {
-  const rows = parseCSV(csvContent)
-  const data: ProductCSVRow[] = []
-  const errors: string[] = []
-  const skippedRows: number[] = []
-  const warnings: string[] = []
+type RowResult<T> = { value: T; warning?: string } | { error: string }
 
-  if (rows.length === 0) {
-    errors.push('CSVファイルが空です')
-    return { data, errors, skippedRows }
-  }
-
-  // 最初の行は行番号なのでスキップ
-  const headerRowIndex = 1
+function parseRows<T>(
+  content: string, headerIndex: number, minColumns: number,
+  convert: (cells: string[]) => RowResult<T>
+): ParsedCSVResult<T> {
+  const rows = parseCSV(content)
+  const result: ParsedCSVResult<T> = { data: [], errors: [], skippedRows: [] }
   if (rows.length < 2) {
-    errors.push('ヘッダー行が見つかりません')
-    return { data, errors, skippedRows }
+    result.errors.push(rows.length ? 'ヘッダー行が見つかりません' : 'CSVファイルが空です')
+    return result
+  }
+  const columns = rows[headerIndex].length
+  if (columns < minColumns) {
+    result.errors.push(`最低限必要な列数が不足しています。期待値: ${minColumns}列以上, 実際: ${columns}列`)
+    return result
   }
 
-  const header = rows[headerRowIndex]
-  console.log('CSV header:', header)
-
-  // 実際のCSVファイル形式に合わせて列インデックスを定義
-  // ブランド,品番,parentCode,種別,商品名,税抜,税込,発売日,URL,詳細,タグ,JAN,JAN,icon,製造番号など,製造番号など,車両数
-  const brandIndex = 0      // ブランド
-  const codeIndex = 1       // 品番
-  const parentCodeIndex = 2 // 親品番 (追加)
-  const typeIndex = 3       // 種別
-  const nameIndex = 4       // 商品名
-  const priceExclIndex = 5  // 税抜
-  const priceInclIndex = 6  // 税込
-  const releaseDateIndex = 7 // 発売日
-  const urlIndex = 8        // URL
-  const descIndex = 9       // 詳細
-  const tagIndex = 10       // タグ
-  // const iconIndex = 13      // icon (未使用)
-
-  // 最低限必要な列があるかチェック（ブランド、商品名）
-  const minRequiredColumns = Math.max(brandIndex, nameIndex) + 1
-  if (header.length < minRequiredColumns) {
-    errors.push(`最低限必要な列数が不足しています。期待値: ${minRequiredColumns}列以上, 実際: ${header.length}列`)
-    return { data, errors, skippedRows }
+  for (let i = headerIndex + 1; i < rows.length; i++) {
+    const row = rows[i]
+    if (!row.some(Boolean)) continue
+    const parsed = row.length < minColumns ? { error: '必要な列数が不足しています' } : convert(row)
+    if ('error' in parsed) {
+      result.skippedRows.push(i + 1)
+      result.errors.push(`行 ${i + 1}: ${parsed.error}`)
+      continue
+    }
+    if (parsed.warning) {
+      result.warnings ??= []
+      result.warnings.push(`行 ${i + 1}: ${parsed.warning}`)
+    }
+    result.data.push(parsed.value)
   }
-
-  for (let rowIndex = headerRowIndex + 1; rowIndex < rows.length; rowIndex++) {
-    const row = rows[rowIndex]
-
-    // 空行をスキップ
-    if (row.length === 0 || row.every(cell => !cell?.trim())) {
-      continue
-    }
-
-    // 最低限必要な列（ブランド、商品名）があるかチェック
-    if (row.length < Math.max(brandIndex, nameIndex) + 1) {
-      skippedRows.push(rowIndex + 1)
-      errors.push(`行 ${rowIndex + 1}: 必要な列数が不足しています`)
-      continue
-    }
-
-    const brand = row[brandIndex]?.trim() || '<不明>'
-    const name = row[nameIndex]?.trim() || '<不明>'
-    const type = row[typeIndex]?.trim() || ''
-
-    // ブランドが空の場合のみエラー（商品名は<不明>で補完）
-    if (!row[brandIndex]?.trim()) {
-      skippedRows.push(rowIndex + 1)
-      errors.push(`行 ${rowIndex + 1}: ブランドが空です`)
-      continue
-    }
-
-    // 種別はそのまま使用（データベースに日本語で保存）
-    let convertedType = type || '単品'
-
-    // 正規化して既知の値かチェック
-    const normalizedType = type.replace(/\s+/g, '').toLowerCase()
-    const validTypes = ['単品', 'セット', 'セット単品']
-
-    if (!validTypes.includes(convertedType)) {
-      if (normalizedType === 'set') {
-        convertedType = 'セット'
-      } else if (normalizedType === 'setsingle' || normalizedType === 'set単品') {
-        convertedType = 'セット単品'
-      } else if (normalizedType === 'single') {
-        convertedType = '単品'
-      } else if (type) {
-        console.log(`行 ${rowIndex + 1}: 不明な種別 "${type}" → 単品 に変換`)
-        warnings.push(`行 ${rowIndex + 1}: 不明な種別「${type}」を単品に変換しました`)
-        convertedType = '単品'
-      }
-    }
-
-    // 安全なフィールド取得関数
-    const getField = (index: number) => row[index]?.trim() || null
-
-    // 発売年の処理（発売日から年を抽出）
-    let releaseYear: number | null = null
-    const releaseDate = getField(releaseDateIndex)
-    if (releaseDate) {
-      const yearMatch = releaseDate.match(/(\d{4})/)
-      if (yearMatch) {
-        const year = parseInt(yearMatch[1])
-        if (year >= 1900 && year <= 2030) {
-          releaseYear = year
-        }
-      }
-    }
-
-    let priceExcludingTax = parseIntegerValue(getField(priceExclIndex))
-    let priceIncludingTax = parseIntegerValue(getField(priceInclIndex))
-
-    if (priceExcludingTax !== null && (isNaN(priceExcludingTax) || priceExcludingTax < 0)) {
-      priceExcludingTax = null // エラーではなく null に設定
-    }
-
-    if (priceIncludingTax !== null && (isNaN(priceIncludingTax) || priceIncludingTax < 0)) {
-      priceIncludingTax = null // エラーではなく null に設定
-    }
-
-    // 詳細フィールドとnotesフィールドのHTMLエスケープを変換
-    const description = convertHtmlBreaks(getField(descIndex))
-    const notes = convertHtmlBreaks(getField(tagIndex))
-
-    data.push({
-      brand,
-      productCode: getField(codeIndex),
-      parentCode: getField(parentCodeIndex), // 追加: 親品番
-      name,
-      type: convertedType,
-      releaseYear,
-      priceExcludingTax,
-      priceIncludingTax,
-      description,
-      imageUrl: getField(urlIndex),
-      vehicleType: null,  // 実車情報は別途処理が必要
-      company: null,
-      manufacturingYear: null,
-      operationLine: null,
-      notes,
-    })
-  }
-
-  return { data, errors, skippedRows, ...(warnings.length ? { warnings } : {}) }
+  return result
 }
 
-export function parseOwnedVehicleCSV(csvContent: string): ParsedCSVResult<OwnedVehicleCSVRow> {
-  const rows = parseCSV(csvContent)
-  const data: OwnedVehicleCSVRow[] = []
-  const errors: string[] = []
-  const skippedRows: number[] = []
+const typeAliases = new Map([
+  ['single', '単品'], ['set', 'セット'], ['setsingle', 'セット単品'], ['set単品', 'セット単品']
+])
 
-  if (rows.length === 0) {
-    errors.push('CSVファイルが空です')
-    return { data, errors, skippedRows }
-  }
+function productType(raw: string) {
+  if (!raw) return '単品'
+  if (['単品', 'セット', 'セット単品'].includes(raw)) return raw
+  return typeAliases.get(raw.replace(/\s+/g, '').toLowerCase())
+}
 
-  // 最初の行は行番号なのでスキップ
-  const headerRowIndex = 0
-  if (rows.length < 2) {
-    errors.push('ヘッダー行が見つかりません')
-    return { data, errors, skippedRows }
-  }
+function releaseYear(value: string) {
+  const year = Number(value?.match(/\d{4}/)?.[0])
+  return year >= 1900 && year <= 2030 ? year : null
+}
 
-  const header = rows[headerRowIndex]
-  console.log('CSV header:', header)
+function productPrice(value: string) {
+  const price = parseIntegerValue(value)
+  return price !== null && price >= 0 ? price : null
+}
 
-  // 実際のCSVファイル形式に合わせて列インデックスを定義
-  // No,分類,系統,,,セット/単品,形式,メーカー,品番,定価,購入価格(税抜),(税込),入手場所,購入日,ID,,備考１,ケース有無,備考２
-  const noIndex = 0           // No
-  const categoryIndex = 1     // 分類
-  const systemIndex = 2       // 系統
-  // const setTypeIndex = 5      // セット/単品 (未使用)
-  const vehicleTypeIndex = 6  // 形式
-  const brandIndex = 7        // メーカー
-  const codeIndex = 8         // 品番
-  // const listPriceIndex = 9    // 定価 (未使用)
-  // const purchasePriceExclIndex = 10 // 購入価格(税抜) (未使用)
-  const purchasePriceInclIndex = 11 // (税込)
-  const storeIndex = 12       // 入手場所
-  const dateIndex = 13        // 購入日
-  const idIndex = 14          // ID
-  const notes1Index = 16      // 備考１
-  const caseIndex = 17        // ケース有無
-  const notes2Index = 18      // 備考２
-
-  // 最低限必要な列があるかチェック（NoまたはID）
-  const minRequiredColumnsForOwnedVehicle = Math.max(noIndex, idIndex) + 1
-  if (header.length < minRequiredColumnsForOwnedVehicle) {
-    errors.push(`最低限必要な列数が不足しています。期待値: ${minRequiredColumnsForOwnedVehicle}列以上, 実際: ${header.length}列`)
-    return { data, errors, skippedRows }
-  }
-
-  for (let rowIndex = headerRowIndex + 1; rowIndex < rows.length; rowIndex++) {
-    const row = rows[rowIndex]
-
-    // 空行をスキップ
-    if (row.length === 0 || row.every(cell => !cell?.trim())) {
-      continue
+function productRow(row: string[]): RowResult<ProductCSVRow> {
+  const [brand, code, parent, rawType, name, excluding, including, release, url, description, tags] = row
+  if (!brand) return { error: 'ブランドが空です' }
+  const type = productType(rawType)
+  return {
+    warning: type ? undefined : `不明な種別「${rawType}」を単品に変換しました`,
+    value: {
+      brand, productCode: code || null, parentCode: parent || null,
+      name: name || '<不明>', type: type ?? '単品', releaseYear: releaseYear(release),
+      priceExcludingTax: productPrice(excluding), priceIncludingTax: productPrice(including),
+      description: convertHtmlBreaks(description), imageUrl: url || null,
+      vehicleType: null, company: null, manufacturingYear: null, operationLine: null,
+      notes: convertHtmlBreaks(tags)
     }
-
-    // 最低限必要な列（NoまたはID）があるかチェック
-    const minRequiredColumns = Math.max(noIndex, idIndex) + 1
-    if (row.length < minRequiredColumns) {
-      skippedRows.push(rowIndex + 1)
-      errors.push(`行 ${rowIndex + 1}: 必要な列数が不足しています`)
-      continue
-    }
-
-    // 安全なフィールド取得関数
-    const getField = (index: number) => row[index]?.trim() || null
-
-    // IDフィールドを管理IDとして使用（空の場合はそのまま空）
-    const managementId = getField(idIndex) || ''
-
-    // ステータスは正常に設定（CSVには含まれていない）
-    const currentStatus = VehicleStatus.NORMAL
-
-    // ケース有無の変換
-    const caseInfo = getField(caseIndex)
-    let storageCondition: StorageCondition = StorageCondition.WITH_CASE
-    if (caseInfo === 'ケースなし' || caseInfo === 'なし') {
-      storageCondition = StorageCondition.WITHOUT_CASE
-    }
-
-    const purchasePrice = parseIntegerValue(getField(purchasePriceInclIndex))
-
-    let purchaseDate: string | null = null
-    const dateStr = getField(dateIndex)
-    if (dateStr) {
-      const match = dateStr.match(/^(\d{4})\/(\d{1,2})\/(\d{1,2})$/)
-      const year = match ? Number(match[1]) : 0
-      const month = match ? Number(match[2]) : 0
-      const day = match ? Number(match[3]) : 0
-      const date = new Date(Date.UTC(year, month - 1, day))
-      if (!match || date.getUTCFullYear() !== year || date.getUTCMonth() + 1 !== month || date.getUTCDate() !== day) {
-        skippedRows.push(rowIndex + 1)
-        errors.push(`行 ${rowIndex + 1}: 購入日「${dateStr}」が有効な日付ではありません`)
-        continue
-      }
-      purchaseDate = `${match[1]}-${match[2].padStart(2, '0')}-${match[3].padStart(2, '0')}`
-    }
-
-    // 商品情報の組み立て
-    const productCode = getField(codeIndex)
-    const category = getField(categoryIndex) || ''
-    const system = getField(systemIndex) || ''
-    const productName = `${category} ${system}`.trim() || '<不明>'
-    const independentName = productName
-    const independentBrand = getField(brandIndex) || '<不明>'
-    const independentVehicleType = getField(vehicleTypeIndex)
-
-    // notesフィールドのHTMLエスケープを変換
-    const rawNotes = [
-      getField(notes1Index),
-      getField(notes2Index),
-      getField(storeIndex) ? `入手場所: ${getField(storeIndex)}` : null
-    ].filter(Boolean).join(', ') || null
-
-    const notes = convertHtmlBreaks(rawNotes)
-
-    data.push({
-      managementId,
-      productBrand: getField(brandIndex), // メーカー情報を追加
-      productCode,
-      productName,
-      independentName,
-      independentBrand,
-      independentVehicleType,
-      currentStatus,
-      storageCondition,
-      purchaseDate,
-      purchasePriceIncludingTax: purchasePrice,
-      notes,
-    })
   }
+}
 
-  return { data, errors, skippedRows }
+function purchaseDate(value: string) {
+  const match = value.match(/^(\d{4})\/(\d{1,2})\/(\d{1,2})$/)
+  if (!match) return null
+  const [, year, month, day] = match.map(Number)
+  const date = new Date(Date.UTC(year, month - 1, day))
+  if (date.getUTCFullYear() !== year || date.getUTCMonth() !== month - 1 || date.getUTCDate() !== day) return null
+  return date.toISOString().slice(0, 10)
+}
+
+function vehicleNotes(row: string[]) {
+  const store = row[12] ? `入手場所: ${row[12]}` : null
+  return convertHtmlBreaks([row[16], row[18], store].filter(Boolean).join(', '))
+}
+
+function ownedVehicleRow(row: string[]): RowResult<OwnedVehicleCSVRow> {
+  const date = row[13] ? purchaseDate(row[13]) : null
+  if (row[13] && !date) return { error: `購入日「${row[13]}」が有効な日付ではありません` }
+  const name = `${row[1]} ${row[2]}`.trim() || '<不明>'
+  return { value: {
+    managementId: row[14],
+    productBrand: row[7] || null, productCode: row[8] || null, productName: name,
+    independentName: name, independentBrand: row[7] || '<不明>', independentVehicleType: row[6] || null,
+    currentStatus: 'NORMAL',
+    storageCondition: ['ケースなし', 'なし'].includes(row[17]) ? 'WITHOUT_CASE' : 'WITH_CASE',
+    purchaseDate: date, purchasePriceIncludingTax: parseIntegerValue(row[11]),
+    notes: vehicleNotes(row)
+  } }
+}
+
+export function parseProductCSV(content: string) {
+  // 製品CSVのみ、先頭に列番号の行がある。
+  return parseRows(content, 1, 5, productRow)
+}
+
+export function parseOwnedVehicleCSV(content: string) {
+  return parseRows(content, 0, 15, ownedVehicleRow)
 }

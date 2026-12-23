@@ -233,3 +233,27 @@ describe('parseOwnedVehicleCSV', () => {
     expect(result.skippedRows).toEqual([2])
   })
 })
+
+it('製品は2行目をヘッダーとし、種別の別名・既定値と発売年の範囲を維持する', () => {
+  const csv = [
+    '1,2,3,4,5', 'ブランド,品番,親品番,種別,商品名',
+    'KATO,1,,Set Single,A,0,0,1900年', 'KATO,2,,set単品,B,,,2030/01',
+    ',,,,', 'KATO,3,,,C,,,2031年', 'KATO,4,,SINGLE,D', 'KATO,5,,不明,E'
+  ].join('\r\n')
+  const result = parseProductCSV(csv)
+  expect(result.data.map(row => row.type)).toEqual(['セット単品', 'セット単品', '単品', '単品', '単品'])
+  expect(result.data.map(row => row.releaseYear)).toEqual([1900, 2030, null, null, null])
+  expect(result.data[0].priceIncludingTax).toBe(0)
+  expect(result.warnings).toEqual(['行 8: 不明な種別「不明」を単品に変換しました'])
+})
+
+it('保有車両は1行目をヘッダーとし、空の管理ID・うるう日・ケースなしを扱う', () => {
+  const row = [...ownedVehicleRow]
+  row[13] = '2024/2/29'
+  row[14] = ''
+  row[17] = 'なし'
+  const csv = [ownedVehicleHeader.join(','), row.join(','), row.join(',').replace('2024/', '2023/')].join('\n')
+  const result = parseOwnedVehicleCSV(csv)
+  expect(result.data[0]).toMatchObject({ managementId: '', purchaseDate: '2024-02-29', storageCondition: 'WITHOUT_CASE' })
+  expect(result.skippedRows).toEqual([3])
+})
