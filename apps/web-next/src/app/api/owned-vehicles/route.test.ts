@@ -30,6 +30,9 @@ vi.mock('@/lib/auth', () => ({
 
 vi.mock('@/lib/prisma', () => ({
   prisma: {
+    $transaction: (run: (tx: unknown) => unknown) => run({
+      ownedVehicle: { findMany: mockOwnedVehicleFindMany }
+    }),
     ownedVehicle: {
       findMany: mockOwnedVehicleFindMany,
       count: mockOwnedVehicleCount,
@@ -93,6 +96,21 @@ describe('GET /api/owned-vehicles', () => {
     mockUserFindUnique.mockResolvedValue(mockUser)
     mockOwnedVehicleFindMany.mockResolvedValue([])
     mockOwnedVehicleCount.mockResolvedValue(0)
+  })
+
+  it('表示順を決めてから本人の対象ページだけを詳細取得し、順序を復元する', async () => {
+    const rows = [10, 2, 1, 3].map(id => mockOwnedVehicle({
+      id, independentVehicle: { name: '車両' + id }
+    }))
+    mockOwnedVehicleFindMany.mockResolvedValueOnce(rows).mockResolvedValueOnce([rows[0], rows[3]])
+    const response = await GET(makeRequest({ sortBy: 'name', sortOrder: 'asc', page: '2', limit: '2' }))
+    const data = await response.json()
+    expect(data.ownedVehicles.map((row: { id: number }) => row.id)).toEqual([3, 10])
+    expect(data.pagination).toMatchObject({ total: 4, totalPages: 2 })
+    expect(mockOwnedVehicleFindMany.mock.calls[0][0].include).toBeUndefined()
+    expect(mockOwnedVehicleFindMany.mock.calls[0][0].where.userId).toBe(1)
+    expect(mockOwnedVehicleFindMany.mock.calls[1][0].where).toEqual({ userId: 1, id: { in: [3, 10] } })
+    expect(mockOwnedVehicleCount).not.toHaveBeenCalled()
   })
 
   // --- 認証 ---
