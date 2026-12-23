@@ -3,6 +3,7 @@ import { prisma } from '@/lib/prisma'
 import { getAuthContext } from '@/lib/server/auth'
 import { z } from 'zod'
 import { apiErrorJson, apiErrorResponse } from '@/lib/server/api-errors'
+import { classifyProductMatch, productMatchQuery } from '@/lib/server/product-matching'
 
 export async function POST(request: NextRequest) {
   try {
@@ -18,30 +19,20 @@ export async function POST(request: NextRequest) {
     if (!parsed.success) return apiErrorResponse(parsed.error, 'メーカーと品番を確認してください')
     const { brand, productCode } = parsed.data
 
-    // 大文字小文字を無視した完全一致の候補件数で判定する。
-    const products = await prisma.product.findMany({
-      where: {
-        brand: {
-          equals: brand,
-          mode: 'insensitive'
-        },
-        productCode: {
-          equals: productCode,
-          mode: 'insensitive'
-        }
-      },
-      include: { realVehicles: true },
-      take: 2
+    const candidates = await prisma.product.findMany({
+      ...productMatchQuery(brand, productCode),
+      include: { realVehicles: true }
     })
+    const match = classifyProductMatch(candidates)
 
-    if (products.length === 0) {
+    if (match.status === 'not_found') {
       return apiErrorJson('マッチする製品が見つかりません', 404, 'NOT_FOUND', {
         suggestion: '新しい製品として登録するか、メーカー・品番を確認してください'
       })
     }
-    if (products.length > 1) return apiErrorJson('一致する製品が複数あります', 409, 'CONFLICT')
+    if (match.status === 'ambiguous') return apiErrorJson('一致する製品が複数あります', 409, 'CONFLICT')
 
-    return NextResponse.json({ product: products[0] })
+    return NextResponse.json({ product: match.product })
   } catch (error) {
     return apiErrorResponse(error, '製品を照合できませんでした')
   }
