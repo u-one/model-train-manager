@@ -1,7 +1,8 @@
+import { relatedProductInclude } from '@/lib/product-detail-query'
 import { NextRequest, NextResponse } from 'next/server'
 import { prisma } from '@/lib/prisma'
 import { PRODUCT_TYPE_SET, PRODUCT_TYPE_SET_SINGLE } from '@/constants/productTypes'
-import { getAuthContext } from '@/lib/server/auth'
+import { getAuthContext, getAuthSession } from '@/lib/server/auth'
 import { productInputSchema } from '@/lib/contracts/product'
 import { apiErrorJson, apiErrorResponse } from '@/lib/server/api-errors'
 import { createProduct } from '@/lib/server/products'
@@ -47,10 +48,7 @@ export async function GET(
             ]
           }
         : { type: PRODUCT_TYPE_SET_SINGLE, parentSets: { some: { setProductId: productId } } },
-      include: {
-        realVehicles: true,
-        _count: { select: { ownedVehicles: true } }
-      },
+      include: relatedProductInclude(await getAuthSession()),
       orderBy: { createdAt: 'asc' }
     })
 

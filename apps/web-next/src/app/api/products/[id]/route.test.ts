@@ -119,7 +119,7 @@ describe('GET /api/products/[id]', () => {
     expect(data).toMatchObject({ error: '製品詳細を取得できませんでした', code: 'INTERNAL_ERROR' })
   })
 
-  it('未ログイン時は ownedVehicles が含まれない', async () => {
+  it('未ログイン時は保有車両を空のID集合に限定する', async () => {
     mockFindUnique.mockResolvedValueOnce(mockProductFull)
 
     await GET(makeRequest('GET'), makeParams('1'))
@@ -127,7 +127,7 @@ describe('GET /api/products/[id]', () => {
     expect(mockFindUnique).toHaveBeenCalledWith(
       expect.objectContaining({
         include: expect.objectContaining({
-          ownedVehicles: { where: { userId: -1 } },
+          ownedVehicles: { where: { id: { in: [] } } },
         }),
       })
     )

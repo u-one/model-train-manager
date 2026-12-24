@@ -1,19 +1,22 @@
 import { Session } from 'next-auth'
 import { Prisma } from '@prisma/client'
 
-/**
- * 製品詳細取得時の include 句を構築する。
- * ログイン中のユーザーセッションがある場合は ownedVehicles をユーザーID でフィルタする。
- */
-export function buildProductDetailInclude(session: Session | null) {
-  const parsed = session ? parseInt(session.user.id) : NaN
-  const userId = Number.isSafeInteger(parsed) && parsed > 0 ? parsed : -1
+function ownedByViewer(session: Session | null): { where: Prisma.OwnedVehicleWhereInput } {
+  const userId = Number(session?.user.id)
+  return { where: Number.isSafeInteger(userId) && userId > 0 ? { userId } : { id: { in: [] } } }
+}
 
+export function relatedProductInclude(session: Session | null) {
   return {
     realVehicles: true,
-    ownedVehicles: {
-      where: { userId }
-    },
+    _count: { select: { ownedVehicles: ownedByViewer(session) } }
+  } as const satisfies Prisma.ProductInclude
+}
+
+export function buildProductDetailInclude(session: Session | null) {
+  return {
+    realVehicles: true,
+    ownedVehicles: ownedByViewer(session),
     createdByUser: { select: { id: true, name: true } },
     productTags: { include: { tag: true } }
   } as const satisfies Prisma.ProductInclude
