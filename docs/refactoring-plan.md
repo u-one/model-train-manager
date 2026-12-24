@@ -4,6 +4,8 @@
 
 現行実装と既知の制限は[現行仕様](../apps/web-next/docs/specification.md)、機能追加の進捗は[開発状況](development-log.md)を参照。各項目の実装状況はチェックボックスで示す。
 
+作業ごとの状況と経過は[Issue一覧](issues/README.md)を参照する。
+
 ## 目的と方針
 
 - 登録・更新ルールを通常APIとCSV取込で共有し、仕様変更の修正箇所を減らす。
