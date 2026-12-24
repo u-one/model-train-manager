@@ -91,7 +91,7 @@
 
 ## 2026-12-24 Issue管理
 
-[Issue一覧](issues/README.md)と個別記録を追加。GitHubのIssue #2とR0〜R15を既存の記録・PRから整理した。以後は作業の節目に更新する。
+[Issue一覧](issues/README.md)と個別記録を追加。GitHubのIssue #2とR0〜R15を既存の記録・PRから整理した。作成日と確認日を分け、作業の節目に確認日と状況を更新する。
 
 ## R6 管理画面の選択削除
 
