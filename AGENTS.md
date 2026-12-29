@@ -5,6 +5,8 @@
 
 ## 作業時の参照先
 
+- 新規実装・改修・リファクタリングの前に必ず[アーキテクチャ実装ルール](docs/rules/architecture.md)を読み、機能の責務と依存方向を確認する。
+- 実装前に関連する[ADR（設計判断記録）](docs/adr/README.md)を確認する。重要な設計判断を新たに行う場合や変更する場合は、決定と理由を必ずADRに残す。
 - [現行仕様](apps/web-next/docs/specification.md): 実装、API、認可、既知の制限。
 - [Issue一覧](docs/issues/README.md): 1件1ファイルで状況と経過を管理する。
 - [開発状況](docs/development-log.md): 進捗、残課題、作業記録。
