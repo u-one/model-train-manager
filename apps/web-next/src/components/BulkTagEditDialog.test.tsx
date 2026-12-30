@@ -36,7 +36,9 @@ it.each([['追加', 'add'], ['削除', 'remove'], ['上書き', 'replace']])('%s
   const { dialog, request, onComplete } = setup()
   render(dialog)
   const tag = await screen.findByRole('checkbox')
+  if (mode === 'add') fireEvent.click(screen.getByText('上書き'))
   fireEvent.click(screen.getByText(label))
+  expect(screen.getByText(`• モード: ${label}`)).toBeVisible()
   fireEvent.click(tag)
   const apply = screen.getByText('1件に適用')
   request.mockResolvedValueOnce(Response.json({ error: '失敗' }, { status: 500 }))
@@ -83,4 +85,19 @@ it('通信切断を通知し、同じ選択で再送できる', async () => {
   } finally {
     error.mockRestore()
   }
+})
+
+it('選択中のタグを個別解除またはクリアしたら一括適用できない', async () => {
+  const { dialog, request } = setup()
+  render(dialog)
+  const tag = await screen.findByRole('checkbox')
+  const apply = screen.getByText('1件に適用')
+  for (const action of ['×', 'クリア (1)']) {
+    fireEvent.click(tag)
+    expect(apply).toBeEnabled()
+    fireEvent.click(screen.getByText(action))
+    expect(tag).not.toBeChecked()
+    expect(apply).toBeDisabled()
+  }
+  expect(request).toHaveBeenCalledTimes(1)
 })

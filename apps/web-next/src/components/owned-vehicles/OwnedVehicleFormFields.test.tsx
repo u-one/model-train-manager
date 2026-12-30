@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
-import { useForm } from 'react-hook-form'
+import { useForm, type FieldErrors } from 'react-hook-form'
 import { afterEach, expect, it, vi } from 'vitest'
 import { defaultOwnedVehicleValues, type OwnedVehicleFormData } from '@/lib/validations/owned-vehicle'
 import OwnedVehicleFormFields from './OwnedVehicleFormFields'
@@ -10,8 +10,14 @@ const products = [
   { id: 2, brand: 'KATO', name: '列車B', productCode: null, type: 'SINGLE' }
 ]
 
-function Editor({ vehicleId, persist }: { vehicleId?: string; persist?: (urls: string[]) => Promise<void> }) {
-  const form = useForm<OwnedVehicleFormData>({ defaultValues: defaultOwnedVehicleValues })
+interface EditorProps {
+  vehicleId?: string
+  persist?: (urls: string[]) => Promise<void>
+  errors?: FieldErrors<OwnedVehicleFormData>
+}
+
+function Editor({ vehicleId, persist, errors }: EditorProps) {
+  const form = useForm<OwnedVehicleFormData>({ defaultValues: defaultOwnedVehicleValues, errors })
   const [images, setImages] = useState(['/a.png'])
   return <OwnedVehicleFormFields form={form} products={products} imageUrls={images}
     vehicleId={vehicleId} onImageUrlsChange={setImages} onImageUrlsPersist={persist}
@@ -63,4 +69,32 @@ it('画像URLの保存が失敗したらプレビューを更新しない', asyn
   fireEvent.click(screen.getByLabelText('画像 1 を削除'))
   expect(await screen.findByText('画像の保存失敗')).toBeVisible()
   expect(screen.getByAltText('画像 1')).toHaveAttribute('src', '/a.png')
+})
+
+it('製品選択と独立記録で入力欄に対応したエラーだけを表示する', () => {
+  render(<Editor errors={{
+    managementId: { type: 'maxLength', message: '管理IDが長すぎます' },
+    vehicleType: { type: 'validate', message: '車両タイプが不正です' },
+    currentStatus: { type: 'required', message: '状態を選択してください' },
+    storageCondition: { type: 'required', message: '保管状態を選択してください' },
+    productId: { type: 'validate', message: '対象製品がありません' },
+    independentVehicle: { name: { type: 'required', message: '車両名を入力してください' } }
+  }} />)
+  expect(screen.getByText('管理IDが長すぎます')).toBeVisible()
+  expect(screen.getByText('車両タイプが不正です')).toBeVisible()
+  expect(screen.getByText('状態を選択してください')).toBeVisible()
+  expect(screen.getByText('保管状態を選択してください')).toBeVisible()
+  expect(screen.getByText('対象製品がありません')).toBeVisible()
+  expect(screen.queryByText('車両名を入力してください')).toBeNull()
+  fireEvent.change(screen.getByLabelText(/車両タイプ/), { target: { value: 'INDEPENDENT' } })
+  expect(screen.getByText('車両名を入力してください')).toBeVisible()
+  expect(screen.queryByText('対象製品がありません')).toBeNull()
+})
+
+it('画像の即時保存がない編集画面でも削除をフォームに反映する', async () => {
+  vi.stubGlobal('fetch', vi.fn().mockResolvedValue(Response.json({})))
+  vi.stubGlobal('confirm', () => true)
+  render(<Editor vehicleId="5" />)
+  fireEvent.click(screen.getByLabelText('画像 1 を削除'))
+  await waitFor(() => expect(screen.queryByAltText('画像 1')).toBeNull())
 })

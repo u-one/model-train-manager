@@ -47,3 +47,17 @@ it('更新エラーを通知し、再送が成功したときだけ詳細に戻�
     log.mockRestore()
   }
 })
+
+it('別車両への移動で更新要求が中断された場合はエラー通知も遷移もしない', async () => {
+  vi.stubGlobal('alert', vi.fn())
+  vi.stubGlobal('fetch', (_url: string, { signal }: { signal: AbortSignal }) =>
+    new Promise<Response>((_, reject) => {
+      signal.addEventListener('abort', () => reject(signal.reason), { once: true })
+    }))
+  const { result, rerender } = renderHook(id => useVehicleUpdate(id, []), { initialProps: '1' })
+  const saving = result.current({ ...defaultOwnedVehicleValues, productId: 1 })
+  rerender('2')
+  await saving
+  expect(alert).not.toHaveBeenCalled()
+  expect(push).not.toHaveBeenCalled()
+})

@@ -25,6 +25,34 @@ function imageFile(name: string) {
   return new File(['image'], name, { type: 'image/png' })
 }
 
+it('完了通知を指定しない場合もアップロードと削除を実行できる', async () => {
+  vi.spyOn(window, 'confirm').mockReturnValue(true)
+  const request = vi.fn()
+    .mockResolvedValueOnce(Response.json({ url: '/new.png' }))
+    .mockResolvedValueOnce(new Response(null, { status: 204 }))
+  vi.stubGlobal('fetch', request)
+  const { container } = render(<ImageUploader entityType="product" entityId="1" currentImages={['/old.png']} />)
+  const input = container.querySelector('input[type="file"]')!
+  fireEvent.change(input, { target: { files: [imageFile('new.png')] } })
+  await waitFor(() => expect(input).toBeEnabled())
+  fireEvent.click(screen.getByRole('button', { name: '画像 1 を削除' }))
+  await waitFor(() => expect(request).toHaveBeenCalledTimes(2))
+  expect(screen.queryByText(/失敗しました/)).toBeNull()
+})
+
+it('通信がError以外の理由で拒否された場合も操作別のエラーを表示する', async () => {
+  vi.spyOn(window, 'confirm').mockReturnValue(true)
+  vi.spyOn(console, 'error').mockImplementation(() => {})
+  vi.stubGlobal('fetch', vi.fn().mockRejectedValue('offline'))
+  const { container } = render(<ImageUploader entityType="product" entityId="1" currentImages={['/old.png']} />)
+  const input = container.querySelector('input[type="file"]')!
+  fireEvent.change(input, { target: { files: [imageFile('new.png')] } })
+  expect(await screen.findByText('アップロードに失敗しました')).toBeVisible()
+  expect(input).toBeEnabled()
+  fireEvent.click(screen.getByRole('button', { name: '画像 1 を削除' }))
+  expect(await screen.findByText('削除に失敗しました')).toBeVisible()
+})
+
 it('ドラッグ中の案内を切り替え、空のドロップは無視して残り枚数まで順番に送信する', async () => {
   const request = vi.fn()
     .mockResolvedValueOnce(Response.json({ url: '/a.png' }))

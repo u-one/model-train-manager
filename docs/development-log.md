@@ -193,3 +193,5 @@ Node.js 22でVitest 19ファイル・135件成功、型チェックとTurbopack�
 - R23から複雑度警告9→0、全警告42→30。Vitest 193→225件成功、行カバレッジ52.18→58.56%。Node 22の型チェック・lint・ビルド、隔離DBでの競合検証、Chromium 2件が成功。レビュー待ち。
 
 - 2026-12-30　[PR #13](https://github.com/u-one/model-train-manager/pull/13) のCodecov指摘を受けテストを追加。Vitest 225→269件、ローカル行カバレッジ58.56→66.87%。実装・計測設定の変更なし。
+
+- 2026-12-30　[PR #13](https://github.com/u-one/model-train-manager/pull/13) の残存37行を検証。Vitest 312件成功、行70.01%。カバレッジ設定は変更なし。Claude Code Reviewの調査結果は[R24](issues/R24.md)を参照。

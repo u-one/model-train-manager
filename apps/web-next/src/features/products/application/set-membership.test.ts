@@ -12,6 +12,14 @@ function setup(ids: number[]) {
 
 const child = { type: 'SET_SINGLE', brand: 'KATO', name: '車両', parentCode: 'P' } as const
 
+it('親品番も親IDもない構成製品は既存の所属だけを解除し、親候補を検索しない', async () => {
+  const { tx, findMany, deleteMany, createMany } = setup([])
+  await synchronizeSetMembership(tx, 1, { ...child, parentCode: null })
+  expect(deleteMany).toHaveBeenCalledWith({ where: { componentProductId: 1 } })
+  expect(findMany).not.toHaveBeenCalled()
+  expect(createMany).not.toHaveBeenCalled()
+})
+
 it('親品番は同メーカーのセットだけを最大2件照合する', async () => {
   const { tx, findMany, createMany } = setup([9])
   await synchronizeSetMembership(tx, 1, child)

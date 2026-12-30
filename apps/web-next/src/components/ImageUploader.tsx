@@ -90,11 +90,7 @@ function UploadArea({ multiple, remaining, uploading, uploadFiles }: {
   const handleDrag = (e: React.DragEvent<HTMLDivElement>) => {
     e.preventDefault()
     e.stopPropagation()
-    if (e.type === 'dragenter' || e.type === 'dragover') {
-      setDragActive(true)
-    } else if (e.type === 'dragleave') {
-      setDragActive(false)
-    }
+    setDragActive(e.type !== 'dragleave')
   }
 
   return (

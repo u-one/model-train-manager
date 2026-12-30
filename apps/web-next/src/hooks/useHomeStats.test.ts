@@ -42,3 +42,15 @@ it('認証中は公開統計だけ取得し、通信失敗後も読み込み中�
     log.mockRestore()
   }
 })
+
+it('利用者切替で中断した取得エラーは新しい統計を消さない', async () => {
+  let cancel!: (reason: Error) => void
+  const pending = new Promise<Response>((_, reject) => { cancel = reject })
+  vi.stubGlobal('fetch', vi.fn().mockResolvedValueOnce(Response.json({}))
+    .mockReturnValueOnce(pending).mockResolvedValueOnce(Response.json({ totalOwnedVehicles: 3 })))
+  const { result, rerender } = renderHook(email => useHomeStats(email, false), { initialProps: 'A' })
+  rerender('B')
+  await waitFor(() => expect(result.current.userStats?.totalOwnedVehicles).toBe(3))
+  await act(async () => cancel(new Error('cancelled')))
+  expect(result.current.userStats?.totalOwnedVehicles).toBe(3)
+})

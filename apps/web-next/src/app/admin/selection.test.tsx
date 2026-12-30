@@ -5,6 +5,20 @@ import AdminOwnedVehicles from './owned-vehicles/page'
 
 afterEach(() => vi.unstubAllGlobals())
 
+async function checkPreviousPage(Page: typeof AdminProducts, list: (id: number) => Response) {
+  const request = vi.fn().mockResolvedValueOnce(list(1)).mockResolvedValueOnce(list(3)).mockResolvedValueOnce(list(1))
+  vi.stubGlobal('fetch', request)
+  render(<Page />)
+  fireEvent.click(await screen.findByText('次へ'))
+  await waitFor(() => expect(screen.getByText('前へ')).toBeEnabled())
+  fireEvent.click(screen.getAllByRole('checkbox')[0])
+  expect(screen.getByText('2件選択中')).toBeInTheDocument()
+  fireEvent.click(screen.getByText('前へ'))
+  await waitFor(() => expect(screen.getByText('前へ')).toBeDisabled())
+  expect(screen.queryByText('2件選択中')).toBeNull()
+  expect(request.mock.calls[2][0]).toContain('page=1')
+}
+
 describe.each([
   { Page: AdminProducts, key: 'products', path: 'products', field: 'productIds' },
   { Page: AdminOwnedVehicles, key: 'ownedVehicles', path: 'owned-vehicles', field: 'ownedVehicleIds' }
@@ -52,6 +66,8 @@ describe.each([
     await waitFor(() => expect(request).toHaveBeenCalledTimes(5))
     expect(screen.queryByText(/選択項目を削除/)).toBeNull()
   })
+
+  it('前のページに戻ると選択が解除される', () => checkPreviousPage(Page, list))
 
   it('取得失敗時は前のページを操作できず、再試行で選択が復活しない', async () => {
     vi.stubGlobal('fetch', vi.fn()

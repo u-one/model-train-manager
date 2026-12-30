@@ -23,3 +23,19 @@ it('独立車両では製品の入力を送らず空欄をnullにする', () => 
   expect(input.independentVehicle).toMatchObject({ name: '車両', brand: null })
   expect(input.purchaseDate).toBeNull()
 })
+
+it('製品未選択のNaNを送らず、メーカーと品番で照合できる入力にする', () => {
+  const input = ownedVehicleFormToApiInput({
+    ...defaultOwnedVehicleValues, productId: NaN, productBrand: ' KATO ', productCode: ' 123 '
+  }, [])
+  expect(input).toMatchObject({ productId: undefined, productBrand: 'KATO', productCode: '123' })
+  expect(ownedVehicleInputSchema.safeParse(input).success).toBe(true)
+})
+
+it('独立車両の情報がなければ車両名を空文字にし、APIの必須検証で拒否する', () => {
+  const input = ownedVehicleFormToApiInput({
+    ...defaultOwnedVehicleValues, managementId: undefined, vehicleType: 'INDEPENDENT', independentVehicle: undefined
+  }, [])
+  expect(input).toMatchObject({ managementId: '', independentVehicle: { name: '' } })
+  expect(ownedVehicleInputSchema.safeParse(input).success).toBe(false)
+})
