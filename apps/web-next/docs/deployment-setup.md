@@ -24,7 +24,7 @@
 | BLOB_READ_WRITE_TOKEN | Vercel Blobの読み書きトークン |
 
 AWS S3 / CloudFront用の環境変数は現行コードでは使用しない。
-ADMIN_EMAILSは管理者メールを明示的に設定する。未設定時は管理者なしとして扱う。
+ADMIN_EMAILSは管理者メールを明示的に設定する。未設定時は管理者なしとして扱う。DB接続は管理者でログイン後に `GET /api/test-db` で確認する。匿名の監視には使えない（未認証401、一般利用者403）。
 製品・保有CSV取込を含むDB処理はPrismaを使う。未使用Supabaseヘルパーと依存は削除済み。`NEXT_PUBLIC_SUPABASE_URL` / `NEXT_PUBLIC_SUPABASE_ANON_KEY` / `SUPABASE_SERVICE_ROLE_KEY` は不要。外部環境での変数削除は、その環境の他用途がないことを確認して行う。
 
 ローカルのNext.js用設定は.env.local、Prisma CLI用のDB接続値は.envまたは実行環境の変数に設定する。同じ接続先を使用し、秘密値をGitに保存しない。

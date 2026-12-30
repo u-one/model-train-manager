@@ -188,3 +188,12 @@ it.each(['../5/a.png', '%252e%252e%252f5/a.png', '..%5c5%5ca.png'])('不正な�
   expect((await DELETE(request, { params: Promise.resolve({ key }) })).status).toBe(404)
   expect(mocks.delete).not.toHaveBeenCalled()
 })
+
+it('未登録の製品画像も対象製品の作成者以外の一般利用者は削除できない', async () => {
+  mocks.auth.mockResolvedValue({ session: { user: { email: 'b@example.test' } }, user: { id: 2 }, isAdmin: false })
+  mocks.find.mockResolvedValue({ createdByUserId: 1, imageUrls: [] })
+  const request = new NextRequest(endpoint + '?entityType=product&entityId=3')
+  const key = '/uploads/products/3/pending.jpg'
+  expect((await DELETE(request, { params: Promise.resolve({ key }) })).status).toBe(403)
+  expect(mocks.delete).not.toHaveBeenCalled()
+})

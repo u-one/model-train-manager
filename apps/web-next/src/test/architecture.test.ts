@@ -58,3 +58,7 @@ it('機能間の参照を公開入口に限定し、循環を作らない', () =
   }
   for (const name of graph.keys()) visit(name, [])
 })
+
+it('Prismaの旧入口は共通DBクライアントだけを参照する', () => {
+  expect(dependencies('lib/prisma.ts')).toEqual(['shared/db/prisma'])
+})
