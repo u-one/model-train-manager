@@ -52,39 +52,3 @@ jobs:
           # or https://docs.claude.com/en/docs/claude-code/sdk#command-line for available options
           claude_args: '--allowed-tools "Bash(gh issue view:*),Bash(gh search:*),Bash(gh issue list:*),Bash(gh pr comment:*),Bash(gh pr diff:*),Bash(gh pr view:*),Bash(gh pr list:*)"'
 
-
-      # 実行結果にはプロンプト等が含まれ得るため、固定の分類名だけを記録する。
-      - name: Classify Claude review failure
-        if: failure() && steps.claude-review.outcome == 'failure'
-        shell: node {0}
-        run: |
-          const fs = require('node:fs')
-          const path = require('node:path')
-          const file = path.join(process.env.RUNNER_TEMP, 'claude-execution-output.json')
-          if (!fs.existsSync(file)) {
-            console.log('Claude diagnostic unavailable')
-            process.exit(0)
-          }
-          let messages
-          try {
-            messages = JSON.parse(fs.readFileSync(file, 'utf8'))
-          } catch {
-            console.log('Claude diagnostic unavailable (invalid JSON)')
-            process.exit(0)
-          }
-          const entries = [messages].flat()
-          const errors = entries.filter(m => m?.is_error || m?.error)
-            .map(m => JSON.stringify([m.error, m.result, m.errors, m.message?.content])).join(' ')
-          const categories = [
-            [/expired|revoked/i, 'credential expired or revoked'],
-            [/invalid.*(?:api key|token)|unauthorized|authentication_error|not logged in|401\b/i, 'authentication rejected'],
-            [/credit balance|billing|payment required/i, 'billing'],
-            [/rate.limit|usage.limit|hit your limit|quota|429\b/i, 'rate or usage limit'],
-            [/model.*(?:not found|access|unavailable|invalid)|not_found_error/i, 'model unavailable'],
-            [/permission_error|forbidden|403\b/i, 'permission denied'],
-            [/overloaded|529\b|503\b/i, 'service unavailable'],
-            [/timeout|connection error|ECONN/i, 'network'],
-            [/invalid_request_error|400\b/i, 'invalid request']
-          ]
-          const reason = categories.find(([pattern]) => pattern.test(errors))
-          console.log('Claude failure category:', reason?.[1] ?? 'unknown')
