@@ -18,20 +18,7 @@ export function useCatalogList<K extends keyof Catalog>(kind: K, owner = '') {
     sortOrder: products ? 'asc' : 'desc', page: 1, limit: 100
   })
   const [revision, setRevision] = useState(0)
-  const { statusFilter, conditionFilter, independentFilter, showSetSingle,
-    selectedTags, tagOperator, noTagsCategories, ...common } = params
-  const query = new URLSearchParams()
-  const values = {
-    ...common, status: statusFilter, condition: conditionFilter, isIndependent: independentFilter,
-    excludeSetSingle: products && !showSetSingle ? 'true' : '',
-    tags: selectedTags.join(','), tag_operator: selectedTags.length ? tagOperator : '',
-    no_tags_categories: noTagsCategories.join(',')
-  }
-  for (const [key, value] of Object.entries(values)) {
-    if (value !== '') query.set(key, String(value))
-  }
-
-  const url = `/api/${kind}?${query}`
+  const url = catalogUrl(kind, params)
   const key = JSON.stringify([url, owner, revision])
   const [result, setResult] = useState<{ key: string; data?: Catalog[K] }>()
   useEffect(() => {
@@ -60,4 +47,23 @@ export function useCatalogList<K extends keyof Catalog>(kind: K, owner = '') {
     refresh: () => setRevision(n => n + 1), loading,
     failed: !loading && !result?.data, data: loading ? undefined : result?.data
   }
+}
+
+type CatalogParams = Filters & { sortBy: string; sortOrder: string; page: number; limit: number }
+
+function catalogUrl(kind: keyof Catalog, params: CatalogParams) {
+  const { statusFilter, conditionFilter, independentFilter, showSetSingle,
+    selectedTags, tagOperator, noTagsCategories, ...common } = params
+  const query = new URLSearchParams()
+  const values = {
+    ...common, status: statusFilter, condition: conditionFilter, isIndependent: independentFilter,
+    excludeSetSingle: kind === 'products' && !showSetSingle ? 'true' : '',
+    tags: selectedTags.join(','), tag_operator: selectedTags.length ? tagOperator : '',
+    no_tags_categories: noTagsCategories.join(',')
+  }
+  for (const [key, value] of Object.entries(values)) {
+    if (value !== '') query.set(key, String(value))
+  }
+
+  return `/api/${kind}?${query}`
 }

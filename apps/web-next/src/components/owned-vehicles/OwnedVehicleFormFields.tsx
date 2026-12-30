@@ -58,49 +58,9 @@ export default function OwnedVehicleFormFields({
             {form.formState.errors.vehicleType && <p className="text-red-500 text-sm mt-1">{form.formState.errors.vehicleType.message}</p>}
           </div>
           {vehicleType === 'PRODUCT' && (
-            <>
-              {allowProductCodeMatch && <>
-                <div>
-                  <label htmlFor="product-brand" className="block text-sm font-medium text-gray-900 mb-1">メーカー</label>
-                  <input id="product-brand" {...form.register('productBrand')} list="vehicle-product-brands" className="w-full border border-gray-300 rounded-md px-3 py-2" placeholder="メーカー名" />
-                  <datalist id="vehicle-product-brands">{[...new Set(products.map(product => product.brand))].map(brand => <option key={brand} value={brand} />)}</datalist>
-                </div>
-                <div>
-                  <label htmlFor="product-code" className="block text-sm font-medium text-gray-900 mb-1">品番</label>
-                  <input id="product-code" {...form.register('productCode')} list="vehicle-product-codes" className="w-full border border-gray-300 rounded-md px-3 py-2" placeholder="品番" />
-                  <datalist id="vehicle-product-codes">{products.filter(product => product.productCode).map(product => <option key={product.id} value={product.productCode ?? ''}>{product.brand} {product.name}</option>)}</datalist>
-                </div>
-              </>}
-              <div className="md:col-span-2">
-                <label htmlFor="product-id" className="block text-sm font-medium text-gray-900 mb-1">製品選択 *</label>
-                <select id="product-id" {...form.register('productId', { valueAsNumber: true })} className="w-full border border-gray-300 rounded-md px-3 py-2">
-                  <option value="">製品を選択してください</option>
-                  {products.map(product => <option key={product.id} value={product.id}>{product.brand} - {product.name} {product.productCode && `(${product.productCode})`}</option>)}
-                </select>
-                {form.formState.errors.productId && <p className="text-red-500 text-sm mt-1">{form.formState.errors.productId.message}</p>}
-                {allowProductCodeMatch && <p className="text-sm text-gray-500 mt-1">メーカー・品番を両方入力した場合は製品IDより優先します。</p>}
-              </div>
-            </>
+            <ProductSelection form={form} products={products} allowProductCodeMatch={allowProductCodeMatch} />
           )}
-          {vehicleType === 'INDEPENDENT' && <>
-            <div className="md:col-span-2">
-              <label htmlFor="independent-name" className="block text-sm font-medium text-gray-900 mb-1">車両名 *</label>
-              <input id="independent-name" {...form.register('independentVehicle.name')} className="w-full border border-gray-300 rounded-md px-3 py-2" placeholder="例: 289系電車（こうのとり）" />
-              {form.formState.errors.independentVehicle?.name && <p className="text-red-500 text-sm mt-1">{form.formState.errors.independentVehicle.name.message}</p>}
-            </div>
-            <div>
-              <label htmlFor="independent-brand" className="block text-sm font-medium text-gray-900 mb-1">ブランド</label>
-              <input id="independent-brand" {...form.register('independentVehicle.brand')} className="w-full border border-gray-300 rounded-md px-3 py-2" placeholder="例: KATO" />
-            </div>
-            <div>
-              <label htmlFor="independent-type" className="block text-sm font-medium text-gray-900 mb-1">形式</label>
-              <input id="independent-type" {...form.register('independentVehicle.vehicleType')} className="w-full border border-gray-300 rounded-md px-3 py-2" placeholder="例: 289-0" />
-            </div>
-            <div className="md:col-span-2">
-              <label htmlFor="independent-description" className="block text-sm font-medium text-gray-900 mb-1">説明</label>
-              <textarea id="independent-description" {...form.register('independentVehicle.description')} rows={3} className="w-full border border-gray-300 rounded-md px-3 py-2" placeholder="車両の詳細説明" />
-            </div>
-          </>}
+          {vehicleType === 'INDEPENDENT' && <IndependentFields form={form} />}
         </div>
       </section>
 
@@ -143,6 +103,64 @@ export default function OwnedVehicleFormFields({
         <h2 className="text-xl font-semibold text-gray-900 mb-4">車両画像</h2>
         {vehicleId ? <ImageUploader entityType="owned-vehicle" entityId={vehicleId} currentImages={imageUrls} onUploadComplete={urls => saveImageUrls([...new Set([...imageUrls, ...urls])])} onDelete={url => saveImageUrls(imageUrls.filter(item => item !== url))} /> : <p className="text-sm text-gray-500">ℹ️ 保有車両を作成後に画像をアップロードできます</p>}
       </section>
+    </>
+  )
+}
+
+function ProductSelection({ form, products, allowProductCodeMatch }: Pick<
+  OwnedVehicleFormFieldsProps, 'form' | 'products' | 'allowProductCodeMatch'
+>) {
+  return (
+    <>
+      {allowProductCodeMatch && <>
+        <div>
+          <label htmlFor="product-brand" className="block text-sm font-medium text-gray-900 mb-1">メーカー</label>
+          <input id="product-brand" {...form.register('productBrand')} list="vehicle-product-brands" className="w-full border border-gray-300 rounded-md px-3 py-2" placeholder="メーカー名" />
+          <datalist id="vehicle-product-brands">{[...new Set(products.map(product => product.brand))].map(brand => <option key={brand} value={brand} />)}</datalist>
+        </div>
+        <div>
+          <label htmlFor="product-code" className="block text-sm font-medium text-gray-900 mb-1">品番</label>
+          <input id="product-code" {...form.register('productCode')} list="vehicle-product-codes" className="w-full border border-gray-300 rounded-md px-3 py-2" placeholder="品番" />
+          <datalist id="vehicle-product-codes">
+            {products.map(product => product.productCode && (
+              <option key={product.id} value={product.productCode}>{product.brand} {product.name}</option>
+            ))}
+          </datalist>
+        </div>
+      </>}
+      <div className="md:col-span-2">
+        <label htmlFor="product-id" className="block text-sm font-medium text-gray-900 mb-1">製品選択 *</label>
+        <select id="product-id" {...form.register('productId', { valueAsNumber: true })} className="w-full border border-gray-300 rounded-md px-3 py-2">
+          <option value="">製品を選択してください</option>
+          {products.map(product => <option key={product.id} value={product.id}>{product.brand} - {product.name} {product.productCode && `(${product.productCode})`}</option>)}
+        </select>
+        {form.formState.errors.productId && <p className="text-red-500 text-sm mt-1">{form.formState.errors.productId.message}</p>}
+        {allowProductCodeMatch && <p className="text-sm text-gray-500 mt-1">メーカー・品番を両方入力した場合は製品IDより優先します。</p>}
+      </div>
+    </>
+  )
+}
+
+function IndependentFields({ form }: Pick<OwnedVehicleFormFieldsProps, 'form'>) {
+  return (
+    <>
+      <div className="md:col-span-2">
+        <label htmlFor="independent-name" className="block text-sm font-medium text-gray-900 mb-1">車両名 *</label>
+        <input id="independent-name" {...form.register('independentVehicle.name')} className="w-full border border-gray-300 rounded-md px-3 py-2" placeholder="例: 289系電車（こうのとり）" />
+        {form.formState.errors.independentVehicle?.name && <p className="text-red-500 text-sm mt-1">{form.formState.errors.independentVehicle.name.message}</p>}
+      </div>
+      <div>
+        <label htmlFor="independent-brand" className="block text-sm font-medium text-gray-900 mb-1">ブランド</label>
+        <input id="independent-brand" {...form.register('independentVehicle.brand')} className="w-full border border-gray-300 rounded-md px-3 py-2" placeholder="例: KATO" />
+      </div>
+      <div>
+        <label htmlFor="independent-type" className="block text-sm font-medium text-gray-900 mb-1">形式</label>
+        <input id="independent-type" {...form.register('independentVehicle.vehicleType')} className="w-full border border-gray-300 rounded-md px-3 py-2" placeholder="例: 289-0" />
+      </div>
+      <div className="md:col-span-2">
+        <label htmlFor="independent-description" className="block text-sm font-medium text-gray-900 mb-1">説明</label>
+        <textarea id="independent-description" {...form.register('independentVehicle.description')} rows={3} className="w-full border border-gray-300 rounded-md px-3 py-2" placeholder="車両の詳細説明" />
+      </div>
     </>
   )
 }

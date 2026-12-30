@@ -1,3 +1,4 @@
+import { vehicleIdentity } from '@/features/owned-vehicles/ui'
 import { getProductTypeLabel, getProductTypeColor } from '@/constants/productTypes'
 import { OwnedVehicle } from '@/types/domain'
 import { conditionLabels } from '@/constants/vehicle'
@@ -10,9 +11,7 @@ interface OwnedVehicleListItemProps {
 }
 
 export default function OwnedVehicleListItem({ vehicle, onClick }: OwnedVehicleListItemProps) {
-  const vehicleName = vehicle.product?.name || vehicle.independentVehicle?.name || '名称未設定'
-  const brand = vehicle.product?.brand || vehicle.independentVehicle?.brand || '不明'
-  const productCode = vehicle.product?.productCode
+  const { vehicleName, brand, productCode } = vehicleIdentity(vehicle)
 
   return (
     <div
@@ -46,33 +45,7 @@ export default function OwnedVehicleListItem({ vehicle, onClick }: OwnedVehicleL
                 <span>{productCode}</span>
               </>
             )}
-            {vehicle.product?.type && (
-              <>
-                <span>|</span>
-                <span className={`px-1.5 py-0.5 rounded font-semibold text-[10px] ${getProductTypeColor(vehicle.product.type)}`}>{getProductTypeLabel(vehicle.product.type)}</span>
-              </>
-            )}
-            {vehicle.independentVehicle?.vehicleType && (
-              <>
-                <span>|</span>
-                <span>{vehicle.independentVehicle.vehicleType}</span>
-              </>
-            )}
-            {vehicle.product?.productTags && vehicle.product.productTags.length > 0 && (
-              <>
-                <span>|</span>
-                <div className="flex items-center gap-1 flex-wrap">
-                  {vehicle.product.productTags.map(({ tag }) => (
-                    <span
-                      key={tag.id}
-                      className="px-1.5 py-0.5 rounded text-[10px] bg-blue-100 text-blue-800"
-                    >
-                      {tag.name}
-                    </span>
-                  ))}
-                </div>
-              </>
-            )}
+            <VehicleLabels vehicle={vehicle} />
           </div>
 
           {/* 3行目: 保有車両情報（管理ID、購入日、価格、ステータス、保管状態） */}
@@ -98,5 +71,39 @@ export default function OwnedVehicleListItem({ vehicle, onClick }: OwnedVehicleL
         </div>
       </div>
     </div>
+  )
+}
+
+function VehicleLabels({ vehicle }: { vehicle: OwnedVehicle }) {
+  return (
+    <>
+      {vehicle.product?.type && (
+        <>
+          <span>|</span>
+          <span className={`px-1.5 py-0.5 rounded font-semibold text-[10px] ${getProductTypeColor(vehicle.product.type)}`}>{getProductTypeLabel(vehicle.product.type)}</span>
+        </>
+      )}
+      {vehicle.independentVehicle?.vehicleType && (
+        <>
+          <span>|</span>
+          <span>{vehicle.independentVehicle.vehicleType}</span>
+        </>
+      )}
+      {vehicle.product?.productTags && vehicle.product.productTags.length > 0 && (
+        <>
+          <span>|</span>
+          <div className="flex items-center gap-1 flex-wrap">
+            {vehicle.product.productTags.map(({ tag }) => (
+              <span
+                key={tag.id}
+                className="px-1.5 py-0.5 rounded text-[10px] bg-blue-100 text-blue-800"
+              >
+                {tag.name}
+              </span>
+            ))}
+          </div>
+        </>
+      )}
+    </>
   )
 }

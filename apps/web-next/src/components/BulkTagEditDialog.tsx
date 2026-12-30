@@ -1,14 +1,8 @@
 'use client'
 
-import { useState, useEffect } from 'react'
 import { X } from 'lucide-react'
 import { getCategoryLabel, getCategoryColor } from '@/constants/tags'
-import type { Tag } from '@/types/domain'
-
-interface TagCategory {
-  category: string
-  count: number
-}
+import { useTagCategories, useBulkTagEdit } from '@/features/tags/ui'
 
 interface BulkTagEditDialogProps {
   selectedProductIds: number[]
@@ -16,119 +10,14 @@ interface BulkTagEditDialogProps {
   onComplete: () => void
 }
 
-type EditMode = 'add' | 'replace' | 'remove'
-
 export default function BulkTagEditDialog({
   selectedProductIds,
   onClose,
   onComplete
 }: BulkTagEditDialogProps) {
-  const [tags, setTags] = useState<Tag[]>([])
-  const [categories, setCategories] = useState<TagCategory[]>([])
-  const [loading, setLoading] = useState(true)
-  const [processing, setProcessing] = useState(false)
-  const [mode, setMode] = useState<EditMode>('add')
-  const [selectedTags, setSelectedTags] = useState<number[]>([])
-  const [expandedCategories, setExpandedCategories] = useState<Set<string>>(new Set())
-
-  useEffect(() => {
-    fetchTags()
-  }, [])
-
-  const fetchTags = async () => {
-    setLoading(true)
-    try {
-      const response = await fetch('/api/tags?limit=1000')
-      if (!response.ok) {
-        throw new Error(`HTTP error! status: ${response.status}`)
-      }
-      const data = await response.json()
-      setTags(data.tags || [])
-      setCategories(data.categories || [])
-
-      // デフォルトで全カテゴリを展開
-      if (data.categories && data.categories.length > 0) {
-        setExpandedCategories(new Set(data.categories.map((c: TagCategory) => c.category)))
-      }
-    } catch (error) {
-      console.error('Failed to fetch tags:', error)
-      setTags([])
-      setCategories([])
-    } finally {
-      setLoading(false)
-    }
-  }
-
-  const handleTagToggle = (tagId: number) => {
-    if (selectedTags.includes(tagId)) {
-      setSelectedTags(selectedTags.filter(id => id !== tagId))
-    } else {
-      setSelectedTags([...selectedTags, tagId])
-    }
-  }
-
-  const toggleCategory = (category: string) => {
-    const newExpanded = new Set(expandedCategories)
-    if (newExpanded.has(category)) {
-      newExpanded.delete(category)
-    } else {
-      newExpanded.add(category)
-    }
-    setExpandedCategories(newExpanded)
-  }
-
-  const getTagsByCategory = (category: string) => {
-    return tags.filter(tag => tag.category === category)
-  }
-
-  const handleApply = async () => {
-    if (selectedTags.length === 0) {
-      alert('タグを選択してください')
-      return
-    }
-
-    const confirmMessage =
-      mode === 'add'
-        ? `${selectedProductIds.length}件の製品に${selectedTags.length}個のタグを追加します。よろしいですか？`
-        : mode === 'replace'
-        ? `${selectedProductIds.length}件の製品のタグを${selectedTags.length}個のタグで上書きします。既存のタグは削除されます。よろしいですか？`
-        : `${selectedProductIds.length}件の製品から${selectedTags.length}個のタグを削除します。よろしいですか？`
-
-    if (!confirm(confirmMessage)) {
-      return
-    }
-
-    setProcessing(true)
-    try {
-      const response = await fetch('/api/products/bulk-update-tags', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json'
-        },
-        body: JSON.stringify({
-          productIds: selectedProductIds,
-          mode,
-          tagIds: selectedTags
-        })
-      })
-
-      const result = await response.json()
-
-      if (response.ok) {
-        const modeLabel = mode === 'add' ? '追加' : mode === 'replace' ? '上書き' : '削除'
-        alert(`${result.updatedCount}件の製品のタグを${modeLabel}しました`)
-        onComplete()
-        onClose()
-      } else {
-        alert(`エラー: ${result.error}`)
-      }
-    } catch (error) {
-      console.error('Bulk tag update error:', error)
-      alert('タグ更新中にエラーが発生しました')
-    } finally {
-      setProcessing(false)
-    }
-  }
+  const { tags, categories, loading, expandedCategories, toggleCategory, getTagsByCategory } = useTagCategories()
+  const { processing, mode, setMode, selectedTags, setSelectedTags, handleTagToggle, handleApply } =
+    useBulkTagEdit(selectedProductIds, onComplete, onClose)
 
   const getModeDescription = () => {
     switch (mode) {
@@ -169,7 +58,7 @@ export default function BulkTagEditDialog({
                   name="mode"
                   value="add"
                   checked={mode === 'add'}
-                  onChange={(e) => setMode(e.target.value as EditMode)}
+                  onChange={() => setMode('add')}
                   className="mt-1"
                 />
                 <div>
@@ -184,7 +73,7 @@ export default function BulkTagEditDialog({
                   name="mode"
                   value="replace"
                   checked={mode === 'replace'}
-                  onChange={(e) => setMode(e.target.value as EditMode)}
+                  onChange={() => setMode('replace')}
                   className="mt-1"
                 />
                 <div>
@@ -199,7 +88,7 @@ export default function BulkTagEditDialog({
                   name="mode"
                   value="remove"
                   checked={mode === 'remove'}
-                  onChange={(e) => setMode(e.target.value as EditMode)}
+                  onChange={() => setMode('remove')}
                   className="mt-1"
                 />
                 <div>

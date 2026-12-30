@@ -42,3 +42,23 @@ it('ヘッダーのみなら送信しない', async () => {
   expect(await uploadVehicleChunks('/import', 'header\n', 10, vi.fn())).toHaveProperty('error')
   expect(request).not.toHaveBeenCalled()
 })
+
+it.each([49, 50, 51])('%i行でHTTP失敗した最後のチャンクの件数を保つ', async size => {
+  const request = vi.fn()
+  if (size > 50) request.mockResolvedValueOnce(Response.json({ results: {
+    totalRows: 50, successCount: 50, errorCount: 0, errors: []
+  } }))
+  request.mockResolvedValueOnce(Response.json({ error: '失敗' }, { status: 500 }))
+  vi.stubGlobal('fetch', request)
+  const csv = 'ID\n' + Array.from({ length: size }, (_, i) => i).join('\n')
+  const response = await uploadVehicleChunks('/import', csv, 50, vi.fn())
+  expect(response).toMatchObject({ results: { totalRows: size, errorCount: size === 51 ? 1 : size } })
+  expect(request).toHaveBeenCalledTimes(Math.ceil(size / 50))
+})
+
+it('切断時は未送信のチャンクへ進まない', async () => {
+  const request = vi.fn().mockRejectedValue(new Error('切断'))
+  vi.stubGlobal('fetch', request)
+  await expect(uploadVehicleChunks('/import', 'ID\n1\n2', 1, vi.fn())).rejects.toThrow('切断')
+  expect(request).toHaveBeenCalledOnce()
+})

@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { prisma } from '@/lib/prisma'
-import { getAuthContext } from '@/lib/server/auth'
+import { requireAdmin } from '@/lib/admin-auth'
 import { tagUpdateSchema } from '@/lib/contracts/tag'
 import { apiErrorJson, apiErrorResponse } from '@/lib/server/api-errors'
 
@@ -39,15 +39,7 @@ export async function GET(request: NextRequest, { params }: RouteParams) {
 // タグ更新（管理者のみ）
 export async function PUT(request: NextRequest, { params }: RouteParams) {
   try {
-    const auth = await getAuthContext()
-    if (!auth.session?.user?.email) {
-      return apiErrorJson('ログインが必要です', 401, 'UNAUTHENTICATED')
-    }
-
-    // 管理者チェック
-    if (!auth.isAdmin) {
-      return apiErrorJson('管理者権限が必要です', 403, 'FORBIDDEN')
-    }
+    await requireAdmin()
 
     const { id: idStr } = await params
     const id = Number(idStr)
@@ -75,15 +67,7 @@ export async function PUT(request: NextRequest, { params }: RouteParams) {
 // タグ削除（管理者のみ）
 export async function DELETE(request: NextRequest, { params }: RouteParams) {
   try {
-    const auth = await getAuthContext()
-    if (!auth.session?.user?.email) {
-      return apiErrorJson('ログインが必要です', 401, 'UNAUTHENTICATED')
-    }
-
-    // 管理者チェック
-    if (!auth.isAdmin) {
-      return apiErrorJson('管理者権限が必要です', 403, 'FORBIDDEN')
-    }
+    await requireAdmin()
 
     const { id: idStr } = await params
     const id = Number(idStr)

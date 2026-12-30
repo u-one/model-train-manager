@@ -40,7 +40,7 @@ export interface AdminTagApiOutput extends TagApiOutput {
 }
 
 export interface TagListApiOutput {
-  tags: TagApiOutput[]
+  tags: Array<TagApiOutput & Pick<AdminTagApiOutput, '_count'>>
   total: number
   categories: Array<{ category: string; count: number }>
 }

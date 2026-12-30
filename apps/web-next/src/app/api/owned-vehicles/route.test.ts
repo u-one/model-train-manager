@@ -113,6 +113,52 @@ describe('GET /api/owned-vehicles', () => {
     expect(mockOwnedVehicleCount).not.toHaveBeenCalled()
   })
 
+  it.each([
+    ['asc', [4, 1, 2, 3]],
+    ['desc', [3, 1, 2, 4]],
+  ] as const)('同名の製品と独立車両がページをまたいでもID順を保つ (%s)', async (sortOrder, expected) => {
+    const rows = [
+      mockOwnedVehicle({ id: 2, product: { name: '列車2' } }),
+      mockOwnedVehicle({ id: 3, product: { name: '列車10' } }),
+      mockOwnedVehicle({ id: 1, productId: null, independentVehicle: { name: '列車2' } }),
+      mockOwnedVehicle({ id: 4, productId: null, independentVehicle: { name: '' } }),
+    ]
+    const ids: number[] = []
+    for (const page of ['1', '2', '3']) {
+      mockOwnedVehicleFindMany.mockResolvedValueOnce(rows)
+      if (page !== '3') {
+        mockOwnedVehicleFindMany.mockImplementationOnce(({ where }) =>
+          rows.filter(row => where.id.in.includes(row.id)))
+      }
+      const response = await GET(makeRequest({ sortBy: 'name', sortOrder, page, limit: '2' }))
+      const data = await response.json()
+      expect(data.pagination).toEqual({ page: Number(page), limit: 2, total: 4, totalPages: 2 })
+      ids.push(...data.ownedVehicles.map((row: { id: number }) => row.id))
+      expect(ids).toEqual(expected.slice(0, Number(page) * 2))
+    }
+    expect(mockOwnedVehicleFindMany).toHaveBeenCalledTimes(5)
+  })
+
+  it.each([
+    { user: mockUser, admin: false, include: 'true', owners: [1] },
+    { user: { id: 2, email: 'b@example.test' }, admin: false, include: 'true', owners: [2] },
+    { user: { id: 3, email: 'admin@example.test' }, admin: true, include: 'false', owners: [3] },
+    { user: { id: 3, email: 'admin@example.test' }, admin: true, include: 'true', owners: [1, 2, 3] },
+  ])('一覧と件数の所有者条件が一致する ($user.email, include=$include)', async ({ user, admin, include, owners }) => {
+    mockGetServerSession.mockResolvedValue({ ...mockSession, user })
+    mockUserFindUnique.mockResolvedValue(user)
+    mockIsAdminUser.mockResolvedValue(admin)
+    const rows = [1, 2, 3].map(id => mockOwnedVehicle({ id, userId: id }))
+    const matching = ({ userId }: { userId?: number }) =>
+      rows.filter(row => userId === undefined || row.userId === userId)
+    mockOwnedVehicleFindMany.mockImplementationOnce(({ where }) => matching(where))
+    mockOwnedVehicleCount.mockImplementationOnce(({ where }) => matching(where).length)
+    const response = await GET(makeRequest({ includeUserAndProduct: include }))
+    const data = await response.json()
+    expect(data.ownedVehicles.map((row: { userId: number }) => row.userId)).toEqual(owners)
+    expect(data.pagination.total).toBe(owners.length)
+  })
+
   // --- 認証 ---
 
   it('未認証時に 401 を返す', async () => {

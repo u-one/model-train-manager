@@ -257,3 +257,28 @@ it('保有車両は1行目をヘッダーとし、空の管理ID・うるう日�
   expect(result.data[0]).toMatchObject({ managementId: '', purchaseDate: '2024-02-29', storageCondition: 'WITHOUT_CASE' })
   expect(result.skippedRows).toEqual([3])
 })
+
+it('製品・保有各1000行で引用符、重複、空欄、警告とスキップ位置を維持する', () => {
+  const indices = Array.from({ length: 1000 }, (_, i) => i)
+  const products = parseProductCSV(['番号', 'ブランド,品番,親品番,種別,商品名',
+    ...indices.map(i => i === 49 ? ',X,,,欠損' : 'KATO,' + (i % 50) + ',,' + (i === 50 ? '不詳' : '') + ',"電車,快速"')
+  ].join('\n'))
+  expect(products.skippedRows).toEqual([52])
+  expect(products.errors).toEqual(['行 52: ブランドが空です'])
+  expect(products.warnings).toEqual(['行 53: 不明な種別「不詳」を単品に変換しました'])
+  const vehicles = parseOwnedVehicleCSV([ownedVehicleHeader.join(','),
+    ...indices.map(i => {
+      const row = [...ownedVehicleRow]
+      row[13] = i === 49 ? '2025/2/29' : '2024/2/29'
+      row[14] = String(i)
+      return row.join(',')
+    })
+  ].join('\n'))
+  expect(vehicles.skippedRows).toEqual([51])
+  expect(vehicles.errors).toEqual(['行 51: 購入日「2025/2/29」が有効な日付ではありません'])
+  const valid = indices.filter(i => i !== 49)
+  expect(products.data.map(p => [p.name, p.productCode, p.parentCode, p.type]))
+    .toEqual(valid.map(i => ['電車,快速', String(i % 50), null, '単品']))
+  expect(vehicles.data.map(v => [v.managementId, v.purchaseDate, v.purchasePriceIncludingTax]))
+    .toEqual(valid.map(i => [String(i), '2024-02-29', 19800]))
+})

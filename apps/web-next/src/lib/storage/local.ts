@@ -18,18 +18,7 @@ export class LocalStorage implements StorageProvider {
 
   async upload(file: File | Buffer, options: UploadOptions): Promise<UploadResult> {
     try {
-      // ファイル名にタイムスタンプを追加してユニークにする
-      const timestamp = Date.now()
-      const randomSuffix = Math.random().toString(36).substring(2, 8)
-      const pathParts = options.pathname.split(/[\\/]+/).filter(Boolean)
-      if (pathParts.length === 0 || pathParts.some(part => part === '.' || part === '..')) {
-        throw new Error('Invalid upload path')
-      }
-      const leaf = pathParts.pop() as string
-      const filename = options.addRandomSuffix
-        ? `${timestamp}-${randomSuffix}-${leaf}`
-        : leaf
-      const relativeKey = [...pathParts, filename].join('/')
+      const relativeKey = uploadKey(options)
       const filePath = this.resolveFilePath(relativeKey)
       await mkdir(dirname(filePath), { recursive: true })
 
@@ -159,4 +148,19 @@ export class LocalStorage implements StorageProvider {
     }
     return mimeTypes[ext || ''] || 'application/octet-stream'
   }
+}
+
+function uploadKey(options: UploadOptions) {
+  // ファイル名にタイムスタンプを追加してユニークにする
+  const timestamp = Date.now()
+  const randomSuffix = Math.random().toString(36).substring(2, 8)
+  const pathParts = options.pathname.split(/[\\/]+/).filter(Boolean)
+  if (pathParts.length === 0 || pathParts.some(part => part === '.' || part === '..')) {
+    throw new Error('Invalid upload path')
+  }
+  const leaf = pathParts.pop() as string
+  const filename = options.addRandomSuffix
+    ? `${timestamp}-${randomSuffix}-${leaf}`
+    : leaf
+  return [...pathParts, filename].join('/')
 }

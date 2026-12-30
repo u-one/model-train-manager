@@ -8,6 +8,7 @@ import type { TagListApiOutput } from '@/lib/contracts/api'
 import { z } from 'zod'
 
 const tagListQuerySchema = z.object({
+  includeProductCount: z.string().optional().transform(value => value === 'true'),
   category: z.string().trim().min(1).max(50).optional(),
   limit: z.coerce.number().int().min(1).max(1000).default(100),
   offset: z.coerce.number().int().min(0).max(1000000).default(0)
@@ -19,7 +20,7 @@ export async function GET(request: NextRequest) {
     const { searchParams } = new URL(request.url)
     const parsed = tagListQuerySchema.safeParse(Object.fromEntries(searchParams))
     if (!parsed.success) return apiErrorResponse(parsed.error, 'タグ一覧の検索条件を確認してください')
-    const { category, limit, offset } = parsed.data
+    const { category, limit, offset, includeProductCount } = parsed.data
 
     // フィルタ条件
     const where = category ? { category } : {}
@@ -28,6 +29,7 @@ export async function GET(request: NextRequest) {
     const [tags, total] = await Promise.all([
       prisma.tag.findMany({
         where,
+        include: includeProductCount ? { _count: { select: { productTags: true } } } : undefined,
         orderBy: [
           { category: 'asc' },
           { name: 'asc' }

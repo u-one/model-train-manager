@@ -1,8 +1,9 @@
 import 'server-only'
 import { prisma } from '@/lib/prisma'
 import {
-  buildOrderBy, buildUserWhereClause, sortOwnedVehicleRows, type OwnedVehicleQuery
-} from '@/lib/owned-vehicles-query'
+  buildOrderBy, buildUserWhereClause, sortOwnedVehicleRows, isDisplaySort
+} from '@/features/owned-vehicles/server'
+import type { OwnedVehicleQuery } from '@/features/owned-vehicles/contracts'
 
 const include = {
   product: { include: { realVehicles: true, productTags: { include: { tag: true } } } },
@@ -14,7 +15,7 @@ export async function listOwnedVehicles(userId: number, query: OwnedVehicleQuery
   const { page, limit, sortBy, sortOrder } = query
   const offset = (page - 1) * limit
   const where = buildUserWhereClause(userId, query)
-  if (!['name', 'productCode', 'category'].includes(sortBy)) {
+  if (!isDisplaySort(sortBy)) {
     const [ownedVehicles, total] = await Promise.all([
       prisma.ownedVehicle.findMany({
         where, include, orderBy: buildOrderBy(sortBy, sortOrder), skip: offset, take: limit

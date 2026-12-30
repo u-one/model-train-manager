@@ -2,7 +2,7 @@
 
 import AdminDeleteDialog from '@/components/admin/AdminDeleteDialog'
 import { useState } from 'react'
-import { Search, Trash2, AlertCircle } from 'lucide-react'
+import { AdminToolbar, AdminPager } from '@/components/admin/AdminListControls'
 import { useAdminList } from '@/hooks/useAdminList'
 
 export default function AdminProducts() {
@@ -39,53 +39,10 @@ export default function AdminProducts() {
         </p>
       </div>
 
-      {/* 検索・操作バー */}
-      <div className="bg-white rounded-lg shadow p-6 mb-6">
-        <div className="flex items-center justify-between mb-4">
-          <div className="flex items-center space-x-4 flex-1">
-            <div className="relative flex-1 max-w-md">
-              <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 text-gray-400 h-4 w-4" />
-              <input
-                type="text"
-                placeholder="製品名・メーカー・品番で検索"
-                value={searchTerm}
-                onChange={(e) => handleSearchChange(e.target.value)}
-                disabled={scope !== null}
-                className="pl-10 pr-4 py-2 border border-gray-300 rounded-md focus:ring-blue-500 focus:border-blue-500 w-full"
-              />
-            </div>
-          </div>
-
-          <div className="flex items-center space-x-3">
-            {selectedIds.size > 0 && (
-              <button
-                disabled={scope !== null}
-                onClick={() => setScope('selected')}
-                className="bg-red-600 text-white px-4 py-2 rounded-md hover:bg-red-700 flex items-center space-x-2"
-              >
-                <Trash2 className="h-4 w-4" />
-                <span>選択項目を削除 ({selectedIds.size}件)</span>
-              </button>
-            )}
-
-            <button
-              disabled={scope !== null}
-                onClick={() => setScope('all')}
-              className="bg-red-800 text-white px-4 py-2 rounded-md hover:bg-red-900 flex items-center space-x-2"
-            >
-              <AlertCircle className="h-4 w-4" />
-              <span>全削除</span>
-            </button>
-          </div>
-        </div>
-
-        <div className="flex items-center space-x-4 text-sm text-gray-600">
-          <span>全{pagination?.total || 0}件中 {products.length}件表示</span>
-          {selectedIds.size > 0 && (
-            <span className="text-blue-600">{selectedIds.size}件選択中</span>
-          )}
-        </div>
-      </div>
+      <AdminToolbar placeholder="製品名・メーカー・品番で検索"
+        searchTerm={searchTerm} handleSearchChange={handleSearchChange}
+        disabled={scope !== null} setScope={setScope} selectedCount={selectedIds.size}
+        total={pagination?.total ?? 0} shown={products.length} />
 
       {/* 製品テーブル */}
       <div className="bg-white rounded-lg shadow">
@@ -174,37 +131,15 @@ export default function AdminProducts() {
           </table>
         </div>
 
-        {products.length === 0 && !loading && (
+        {products.length === 0 && (
           <div className="text-center py-12">
             <p className="text-gray-500">該当する製品がありません</p>
           </div>
         )}
       </div>
 
-      {/* ページネーション */}
-      {pagination && pagination.totalPages > 1 && (
-        <div className="flex justify-center mt-6">
-          <div className="flex items-center space-x-2">
-            <button
-              onClick={() => changePage(page - 1)}
-              disabled={scope !== null || page === 1}
-              className="px-4 py-2 border border-gray-300 rounded-md text-gray-700 bg-white hover:bg-gray-50 disabled:bg-gray-100 disabled:text-gray-400 disabled:cursor-not-allowed transition-colors"
-            >
-              前へ
-            </button>
-            <span className="px-4 py-2 text-gray-900 font-medium bg-gray-50 rounded-md border">
-              {page} / {pagination.totalPages}
-            </span>
-            <button
-              onClick={() => changePage(page + 1)}
-              disabled={scope !== null || page === pagination.totalPages}
-              className="px-4 py-2 border border-gray-300 rounded-md text-gray-700 bg-white hover:bg-gray-50 disabled:bg-gray-100 disabled:text-gray-400 disabled:cursor-not-allowed transition-colors"
-            >
-              次へ
-            </button>
-          </div>
-        </div>
-      )}
+      <AdminPager page={page} totalPages={pagination?.totalPages ?? 0}
+        changePage={changePage} disabled={scope !== null} />
 
       {scope && (
         <AdminDeleteDialog target="products" scope={scope} selectedIds={selectedIds}

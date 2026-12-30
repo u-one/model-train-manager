@@ -34,27 +34,7 @@ export default function ProductsPage() {
             </div>
 
             <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3">
-              {/* ソート選択 */}
-              <div className="flex items-center space-x-2">
-                <label className="text-sm text-gray-700 whitespace-nowrap">並び順:</label>
-                <select
-                  value={sortBy}
-                  onChange={(e) => update({ sortBy: e.target.value })}
-                  className="border border-gray-300 rounded px-2 py-1 text-sm flex-1 sm:flex-none"
-                >
-                  <option value="createdAt">登録順</option>
-                  <option value="name">名称</option>
-                  <option value="brandCode">メーカー＋品番</option>
-                  <option value="category">分類順</option>
-                </select>
-                <button
-                  onClick={() => update({ sortOrder: sortOrder === 'asc' ? 'desc' : 'asc' })}
-                  className="px-2 py-1 border border-gray-300 rounded text-sm hover:bg-gray-100"
-                  title={sortOrder === 'asc' ? '昇順' : '降順'}
-                >
-                  {sortOrder === 'asc' ? '↑' : '↓'}
-                </button>
-              </div>
+              <ProductSort sortBy={sortBy} sortOrder={sortOrder} update={update} />
 
               <div className="flex items-center gap-2 flex-wrap">
                 {/* 表示形式切り替え */}
@@ -104,5 +84,35 @@ export default function ProductsPage() {
         )}
       </main>
     </CatalogLayout>
+  )
+}
+
+function ProductSort({ sortBy, sortOrder, update }: {
+  sortBy: string
+  sortOrder: string
+  update: (changes: { sortBy?: string; sortOrder?: string }) => void
+}) {
+  const ascending = sortOrder === 'asc'
+  return (
+    <div className="flex items-center space-x-2">
+      <label className="text-sm text-gray-700 whitespace-nowrap">並び順:</label>
+      <select
+        value={sortBy}
+        onChange={(e) => update({ sortBy: e.target.value })}
+        className="border border-gray-300 rounded px-2 py-1 text-sm flex-1 sm:flex-none"
+      >
+        <option value="createdAt">登録順</option>
+        <option value="name">名称</option>
+        <option value="brandCode">メーカー＋品番</option>
+        <option value="category">分類順</option>
+      </select>
+      <button
+        onClick={() => update({ sortOrder: ascending ? 'desc' : 'asc' })}
+        className="px-2 py-1 border border-gray-300 rounded text-sm hover:bg-gray-100"
+        title={ascending ? '昇順' : '降順'}
+      >
+        {ascending ? '↑' : '↓'}
+      </button>
+    </div>
   )
 }

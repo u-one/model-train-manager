@@ -39,10 +39,16 @@ export async function authorizeImageEntity(
   }
 
   const entityId = Number(entityIdValue)
-  if (!Number.isSafeInteger(entityId) || entityId < 1) {
+  if (!validEntityId(entityId)) {
     return { ok: false, status: 400, code: 'VALIDATION_ERROR', error: 'エンティティIDが不正です' }
   }
 
+  return checkImageOwner(entityTypeValue, entityId, auth.user.id, auth.isAdmin)
+}
+
+async function checkImageOwner(
+  entityTypeValue: ImageEntityType, entityId: number, userId: number, isAdmin: boolean
+): Promise<ImageEntityAccess> {
   if (entityTypeValue === 'product') {
     const product = await prisma.product.findUnique({
       where: { id: entityId },
@@ -51,7 +57,7 @@ export async function authorizeImageEntity(
     if (!product) {
       return { ok: false, status: 404, code: 'NOT_FOUND', error: '製品が見つかりません' }
     }
-    if (product.createdByUserId !== auth.user.id && !auth.isAdmin) {
+    if (product.createdByUserId !== userId && !isAdmin) {
       return { ok: false, status: 403, code: 'FORBIDDEN', error: 'この製品の画像を変更する権限がありません' }
     }
     return { ok: true, entityType: entityTypeValue, entityId, imageUrls: product.imageUrls }
@@ -64,7 +70,7 @@ export async function authorizeImageEntity(
   if (!ownedVehicle) {
     return { ok: false, status: 404, code: 'NOT_FOUND', error: '保有車両が見つかりません' }
   }
-  if (ownedVehicle.userId !== auth.user.id) {
+  if (ownedVehicle.userId !== userId) {
     return { ok: false, status: 403, code: 'FORBIDDEN', error: 'この保有車両の画像を変更する権限がありません' }
   }
 
@@ -89,4 +95,8 @@ export function imageUrlBelongsToEntity(
   const folder = entity.entityType === 'product' ? 'products' : 'owned-vehicles'
   const entityPath = `${folder}/${entity.entityId}/`
   return pathname.startsWith(entityPath) || pathname.startsWith(`uploads/${entityPath}`)
+}
+
+function validEntityId(id: number) {
+  return Number.isSafeInteger(id) && id > 0
 }

@@ -17,7 +17,8 @@ export default function CatalogLayout({ owned, filters, update, reset, children 
   const brands = ['KATO', 'TOMIX', 'マイクロエース', 'グリーンマックス']
   if (!owned) brands.push('モデモ')
   const [isMobileFilterOpen, setIsMobileFilterOpen] = useState(false)
-  const hasActiveFilters = statusFilter || conditionFilter || independentFilter || search || brand || type || showSetSingle || selectedTags.length > 0 || noTagsCategories.length > 0
+  const hasActiveFilters = [statusFilter, conditionFilter, independentFilter, search, brand, type,
+    showSetSingle, selectedTags.length, noTagsCategories.length].some(Boolean)
 
   return (
     <div className="min-h-screen bg-gray-50">

@@ -16,6 +16,7 @@ export const ownedVehicleFormSchema = z.object({
   independentVehicle: z.object({
     name: z.string().optional(),
     brand: z.string().optional(),
+    productCode: z.string().optional(),
     vehicleType: z.string().optional(),
     description: z.string().optional()
   }).optional(),

@@ -1,3 +1,4 @@
+import { vehicleIdentity } from '@/features/owned-vehicles/ui'
 import { OwnedVehicle } from '@/types/domain'
 import { conditionLabels } from '@/constants/vehicle'
 import VehicleImage from '@/components/shared/VehicleImage'
@@ -9,9 +10,7 @@ interface OwnedVehicleCardProps {
 }
 
 export default function OwnedVehicleCard({ vehicle, onClick }: OwnedVehicleCardProps) {
-  const vehicleName = vehicle.product?.name || vehicle.independentVehicle?.name || '名称未設定'
-  const brand = vehicle.product?.brand || vehicle.independentVehicle?.brand || '不明'
-  const productCode = vehicle.product?.productCode
+  const { vehicleName, brand, productCode } = vehicleIdentity(vehicle)
 
   return (
     <div

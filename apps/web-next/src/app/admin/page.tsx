@@ -13,8 +13,16 @@ interface SystemStats {
   taggedProducts?: number
 }
 
+const emptyStats: SystemStats = {
+  totalProducts: 0,
+  totalOwnedVehicles: 0,
+  totalUsers: 0,
+  recentImports: 0,
+  activeUsers: 0
+}
+
 export default function AdminDashboard() {
-  const [stats, setStats] = useState<SystemStats | null>(null)
+  const [stats, setStats] = useState<SystemStats>(emptyStats)
   const [loading, setLoading] = useState(true)
 
   useEffect(() => {
@@ -23,7 +31,7 @@ export default function AdminDashboard() {
         const response = await fetch('/api/admin/stats')
         if (response.ok) {
           const data = await response.json()
-          setStats(data)
+          setStats({ ...emptyStats, ...data })
         }
       } catch (error) {
         console.error('Stats fetch error:', error)
@@ -43,28 +51,30 @@ export default function AdminDashboard() {
     )
   }
 
+  const { totalProducts, totalOwnedVehicles, totalUsers, recentImports,
+    totalTags = 0, taggedProducts = 0 } = stats
   const statCards = [
     {
       title: '総製品数',
-      value: stats?.totalProducts || 0,
+      value: totalProducts,
       icon: Package,
       color: 'bg-blue-500'
     },
     {
       title: '総保有車両数',
-      value: stats?.totalOwnedVehicles || 0,
+      value: totalOwnedVehicles,
       icon: Car,
       color: 'bg-green-500'
     },
     {
       title: '総ユーザー数',
-      value: stats?.totalUsers || 0,
+      value: totalUsers,
       icon: Users,
       color: 'bg-purple-500'
     },
     {
       title: '最近のインポート',
-      value: stats?.recentImports || 0,
+      value: recentImports,
       icon: Database,
       color: 'bg-orange-500'
     }
@@ -172,20 +182,20 @@ export default function AdminDashboard() {
             <div className="flex justify-between items-center p-3 bg-gray-50 rounded-lg">
               <span className="text-sm font-medium text-gray-600">総タグ数</span>
               <span className="text-lg font-semibold text-gray-900">
-                {stats?.totalTags || 0}
+                {totalTags}
               </span>
             </div>
             <div className="flex justify-between items-center p-3 bg-gray-50 rounded-lg">
               <span className="text-sm font-medium text-gray-600">タグ付き製品数</span>
               <span className="text-lg font-semibold text-gray-900">
-                {stats?.taggedProducts || 0}
+                {taggedProducts}
               </span>
             </div>
             <div className="flex justify-between items-center p-3 bg-gray-50 rounded-lg">
               <span className="text-sm font-medium text-gray-600">タグ付与率</span>
               <span className="text-lg font-semibold text-gray-900">
-                {stats?.totalProducts && stats?.taggedProducts
-                  ? `${Math.round((stats.taggedProducts / stats.totalProducts) * 100)}%`
+                {totalProducts && taggedProducts
+                  ? `${Math.round((taggedProducts / totalProducts) * 100)}%`
                   : '0%'}
               </span>
             </div>

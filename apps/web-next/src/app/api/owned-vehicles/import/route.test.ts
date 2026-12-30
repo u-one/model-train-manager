@@ -65,3 +65,13 @@ it('50件のバッチが失敗しても次のバッチを処理する', async ()
   expect(results.errors[49]).toContain('行 51:')
   expect(mocks.create).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ managementId: '50' }), 7)
 })
+
+it.each([49, 50, 51])('%i件を50件単位で保存し、確定数のみ集計する', async size => {
+  const response = await upload(Array.from({ length: size }, (_, i) => car(String(i))))
+  const { results } = await response.json()
+  expect(results.successCount).toBe(size)
+  expect(results.batches.map((batch: { rowCount: number }) => batch.rowCount))
+    .toEqual(size === 51 ? [50, 1] : [size])
+  expect(mocks.products).toHaveBeenCalledOnce()
+  expect(mocks.existing).toHaveBeenCalledOnce()
+})
