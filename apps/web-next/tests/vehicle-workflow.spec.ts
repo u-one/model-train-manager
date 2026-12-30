@@ -121,3 +121,132 @@ test('未照合のCSV車両は一般メモを編集しても品番を失わな�
     expect((await page.request.delete(api)).status()).toBe(200)
   }
 })
+
+test('他人の車両への紐付けは製品登録も取り消し、本人の登録だけが確定する', async ({ page, browser }) => {
+  await login(page, 'A@example.test')
+  const admin = await browser.newPage({ baseURL })
+  await login(admin, 'admin@example.test')
+  const code = 'link-' + Date.now()
+  expect(await importVehicle(page, code, code)).toMatchObject({ independentCount: 1 })
+  const list = await (await page.request.get('/api/owned-vehicles?search=' + code)).json()
+  expect(list.ownedVehicles).toHaveLength(1)
+  const vehicleId = list.ownedVehicles[0].id
+  const data = { name: code, brand: 'KATO', productCode: code, type: 'SINGLE', linkOwnedVehicleId: vehicleId }
+  let productId: number | undefined
+  try {
+    expect((await admin.request.post('/api/products', { data })).status()).toBe(404)
+    const products = await (await page.request.get('/api/products?search=' + code)).json()
+    expect(products.pagination.total).toBe(0)
+    const created = await page.request.post('/api/products', { data })
+    expect(created.status()).toBe(201)
+    productId = (await created.json()).id
+    expect(productId).toBeGreaterThan(0)
+    const saved = await (await page.request.get('/api/owned-vehicles/' + vehicleId)).json()
+    expect(saved).toMatchObject({ productId, independentVehicle: null })
+  } finally {
+    await page.request.delete('/api/owned-vehicles/' + vehicleId)
+    if (productId) await admin.request.delete('/api/products/' + productId)
+    await admin.close()
+  }
+})
+
+test('本人が登録した画像は削除後にフォームを保存しなくても車両の参照から消える', async ({ page }) => {
+  await login(page, 'A@example.test')
+  const name = 'image-' + Date.now()
+  const created = await page.request.post('/api/owned-vehicles', { data: {
+    managementId: name, vehicleType: 'INDEPENDENT', independentVehicle: { name },
+    currentStatus: 'NORMAL', storageCondition: 'WITH_CASE'
+  } })
+  expect(created.status()).toBe(201)
+  const entity = { entityType: 'owned-vehicle', entityId: String((await created.json()).id) }
+  const vehicle = '/api/owned-vehicles/' + entity.entityId
+  let imagePath: string | undefined
+  try {
+    const upload = await page.request.post('/api/images/upload', { multipart: {
+      ...entity,
+      file: {
+        name: 'pixel.png', mimeType: 'image/png',
+        buffer: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=', 'base64')
+      }
+    } })
+    expect(upload.status()).toBe(200)
+    const { url } = await upload.json()
+    imagePath = '/api/images/' + encodeURIComponent(url)
+    expect((await page.request.patch(vehicle, { data: { imageUrls: [url] } })).status()).toBe(200)
+    expect((await (await page.request.get(vehicle)).json()).imageUrls).toEqual([url])
+
+    const deleted = await page.request.delete(imagePath, { params: entity })
+    expect(deleted.status()).toBe(200)
+    expect(await deleted.json()).toMatchObject({ message: 'Image deleted successfully' })
+    imagePath = undefined
+    expect((await (await page.request.get(vehicle)).json()).imageUrls).toEqual([])
+  } finally {
+    if (imagePath) await page.request.delete(imagePath, { params: entity })
+    await page.request.delete(vehicle)
+  }
+})
+
+test('管理者だけがユーザー一覧を取得し、認証用の列は含まない', async ({ page }) => {
+  expect((await page.request.get('/api/admin/users')).status()).toBe(401)
+  await login(page, 'admin@example.test')
+  const response = await page.request.get('/api/admin/users')
+  expect(response.status()).toBe(200)
+  const { users } = await response.json()
+  expect(users.length).toBeGreaterThanOrEqual(3)
+  for (const user of users) expect(Object.keys(user).sort()).toEqual([
+    '_count', 'createdAt', 'email', 'emailVerified', 'id', 'image', 'name', 'updatedAt'
+  ])
+})
+
+test('タグ付きセットの構成車両を一度だけ登録し、本人だけが整備記録を追加できる', async ({ page, browser }) => {
+  const admin = await browser.newPage({ baseURL })
+  await login(admin, 'admin@example.test')
+  await login(page, 'A@example.test')
+  const name = 'set-' + Date.now()
+  const tag = { name, category: '検証' }
+  expect((await page.request.post('/api/tags', { data: tag })).status()).toBe(403)
+  const created = await admin.request.post('/api/tags', { data: tag })
+  expect(created.status()).toBe(201)
+  const tagId = (await created.json()).id
+  const products: number[] = []
+  const vehicles: number[] = []
+  try {
+    const set = await page.request.post('/api/products', { data: {
+      brand: 'KATO', name, productCode: name, type: 'SET', tagIds: [tagId]
+    } })
+    expect(set.status()).toBe(201)
+    const { id, productTags } = await set.json()
+    products.push(id)
+    expect(productTags[0].tag.id).toBe(tagId)
+    const child = await page.request.post('/api/products', { data: {
+      brand: 'KATO', name: name + '-child', productCode: name + '-1',
+      type: 'SET_SINGLE', parentCode: name, setProductIds: [id]
+    } })
+    expect(child.status()).toBe(201)
+    const componentId = (await child.json()).id
+    products.push(componentId)
+
+    const saved = await page.request.post('/api/owned-vehicles', { data: {
+      managementId: name, vehicleType: 'PRODUCT', productId: id,
+      currentStatus: 'NORMAL', storageCondition: 'WITH_CASE'
+    } })
+    expect(saved.status()).toBe(201)
+    const vehicle = await saved.json()
+    vehicles.push(vehicle.id)
+    expect(vehicle.componentOwnedVehicles).toHaveLength(1)
+    const [component] = vehicle.componentOwnedVehicles
+    vehicles.push(component.id)
+    expect(component).toMatchObject({ parentSetOwnedVehicleId: vehicle.id, productId: componentId })
+    const endpoint = '/api/owned-vehicles/' + component.id
+    const data = { maintenanceDate: '2024-02-29', content: name }
+    expect((await admin.request.post(endpoint + '/maintenance', { data })).status()).toBe(404)
+    expect((await page.request.post(endpoint + '/maintenance', { data })).status()).toBe(201)
+    const detail = await (await page.request.get(endpoint)).json()
+    expect(detail.maintenanceRecords).toMatchObject([{ content: name }])
+  } finally {
+    for (const id of vehicles.reverse()) await page.request.delete('/api/owned-vehicles/' + id)
+    for (const id of products.reverse()) await admin.request.delete('/api/products/' + id)
+    await admin.request.delete('/api/tags/' + tagId)
+    await admin.close()
+  }
+})

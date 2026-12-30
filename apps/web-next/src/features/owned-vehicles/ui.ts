@@ -1,3 +1,7 @@
 export { useVehicleUpdate } from './hooks/useVehicleUpdate'
 export { vehicleIdentity } from './domain/display-identity'
 export { editVehicleValues } from './application/edit-values'
+export { useVehicleForm } from './hooks/useVehicleForm'
+export { useVehicleCreate } from './hooks/useVehicleCreate'
+export { useVehicleActions } from './hooks/useVehicleActions'
+export { VehiclePurchase, VehicleNotes } from './components/VehicleRecords'

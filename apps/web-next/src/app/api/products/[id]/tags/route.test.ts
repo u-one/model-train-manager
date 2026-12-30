@@ -1,14 +1,17 @@
 import { NextRequest } from 'next/server'
 import { beforeEach, expect, it, vi } from 'vitest'
-import { POST, PUT } from './route'
+import { GET, POST, PUT } from './route'
+import { DELETE } from './[tagId]/route'
 
 const db = vi.hoisted(() => ({
-  auth: vi.fn(), findUnique: vi.fn(), deleteMany: vi.fn(), createMany: vi.fn()
+  auth: vi.fn(), tag: vi.fn(), create: vi.fn(), findUnique: vi.fn(), deleteMany: vi.fn(), createMany: vi.fn()
 }))
 vi.mock('@/lib/server/auth', () => ({ getAuthContext: db.auth }))
 vi.mock('@/lib/prisma', () => ({
   prisma: {
     product: { findUnique: db.findUnique },
+    tag: { findUnique: db.tag },
+    productTag: db,
     $transaction: (run: (tx: unknown) => unknown) => run({ productTag: db })
   }
 }))
@@ -56,4 +59,44 @@ it('追加時はタグID配列を受け付けず、エラー箇所を返す', as
     code: 'VALIDATION_ERROR', details: expect.arrayContaining([expect.objectContaining({ path: ['tagId'] })])
   })
   expect(db.findUnique).not.toHaveBeenCalled()
+})
+
+
+const url = 'http://localhost/api/products/4/tags'
+const params = Promise.resolve({ id: '4', tagId: '7' })
+
+it('タグ一覧はカテゴリ順で取得し、存在しない製品は404にする', async () => {
+  const tag = { id: 7, name: '電車' }
+  db.findUnique.mockResolvedValueOnce({ productTags: [{ tag }] })
+  const request = new NextRequest(url)
+  expect(await (await GET(request, { params })).json()).toEqual({ tags: [tag] })
+  expect(db.findUnique).toHaveBeenCalledExactlyOnceWith({
+    where: { id: 4 },
+    include: { productTags: { include: { tag: true }, orderBy: { tag: { category: 'asc' } } } }
+  })
+  expect((await GET(request, { params })).status).toBe(404)
+})
+
+it('製品とタグを確認してから関連付ける', async () => {
+  const add = () => POST(new NextRequest(url, {
+    method: 'POST', body: JSON.stringify({ tagId: 7 })
+  }), { params })
+  expect((await add()).status).toBe(404)
+  db.findUnique.mockResolvedValue({ id: 4 })
+  expect((await add()).status).toBe(404)
+  expect(db.create).not.toHaveBeenCalled()
+  db.tag.mockResolvedValue({ id: 7 })
+  expect((await add()).status).toBe(201)
+  expect(db.create).toHaveBeenCalledExactlyOnceWith({ data: { productId: 4, tagId: 7 } })
+})
+
+it('指定した製品とタグの関連だけを解除し、未設定なら404にする', async () => {
+  const remove = () => DELETE(new NextRequest(url + '/7', { method: 'DELETE' }), { params })
+  db.auth.mockResolvedValueOnce({})
+  expect((await remove()).status).toBe(401)
+  expect(db.deleteMany).not.toHaveBeenCalled()
+  db.deleteMany.mockResolvedValueOnce({ count: 0 }).mockResolvedValueOnce({ count: 1 })
+  expect((await remove()).status).toBe(404)
+  expect((await remove()).status).toBe(200)
+  expect(db.deleteMany).toHaveBeenCalledWith({ where: { productId: 4, tagId: 7 } })
 })

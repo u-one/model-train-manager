@@ -45,15 +45,13 @@ const mockProduct = (overrides = {}) => ({
   ...overrides,
 })
 
-describe('GET /api/products', () => {
-  beforeEach(() => {
-    vi.clearAllMocks()
-    mockFindMany.mockResolvedValue([])
-    mockCount.mockResolvedValue(0)
-  })
+beforeEach(() => {
+  vi.clearAllMocks()
+  mockFindMany.mockResolvedValue([])
+  mockCount.mockResolvedValue(0)
+})
 
-  // --- レスポンス形式 ---
-
+describe('GET /api/products レスポンス形式', () => {
   it('製品一覧とページネーションを返す', async () => {
     const products = [mockProduct()]
     mockFindMany.mockResolvedValue(products)
@@ -92,9 +90,9 @@ describe('GET /api/products', () => {
 
     expect(data.pagination.totalPages).toBe(3)
   })
+})
 
-  // --- WHERE 条件 ---
-
+describe('GET /api/products WHERE 条件', () => {
   it('brand フィルタが適用される', async () => {
     await GET(makeRequest({ brand: 'KATO' }))
 
@@ -154,9 +152,9 @@ describe('GET /api/products', () => {
       })
     )
   })
+})
 
-  // --- タグフィルタ ---
-
+describe('GET /api/products タグフィルタ', () => {
   it('tags=OR でいずれかのタグを持つ製品が取得される', async () => {
     await GET(makeRequest({ tags: '1,2', tag_operator: 'OR' }))
 
@@ -223,9 +221,9 @@ describe('GET /api/products', () => {
       })
     )
   })
+})
 
-  // --- ソート ---
-
+describe('GET /api/products ソート', () => {
   it('sortBy=createdAt でソートされる', async () => {
     await GET(makeRequest({ sortBy: 'createdAt', sortOrder: 'desc' }))
 
@@ -261,9 +259,9 @@ describe('GET /api/products', () => {
       })
     )
   })
+})
 
-  // --- ログインユーザー ---
-
+describe('GET /api/products ログインユーザー', () => {
   it('ログイン中は _count.ownedVehicles がユーザーID でフィルタされる', async () => {
     const { getServerSession } = await import('next-auth')
     vi.mocked(getServerSession).mockResolvedValueOnce({
@@ -296,9 +294,9 @@ describe('GET /api/products', () => {
       })
     )
   })
+})
 
-  // --- エラーハンドリング ---
-
+describe('GET /api/products エラーハンドリング', () => {
   it('DB エラー時に 500 を返す', async () => {
     mockFindMany.mockRejectedValueOnce(new Error('DB error'))
 

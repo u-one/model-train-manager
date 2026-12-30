@@ -11,7 +11,7 @@ const db = vi.hoisted(() => ({
 vi.mock('@/lib/prisma', () => ({ prisma: db }))
 vi.mock('@/lib/server/auth', () => ({ getAuthContext: db.auth, getAuthSession: async () => ({ user: { id: '7' } }) }))
 
-vi.mock('@/lib/server/products', () => ({ createProduct: db.createProduct }))
+vi.mock('@/features/products/application/products', () => ({ createProduct: db.createProduct }))
 
 const request = new NextRequest('http://localhost/api/products/2')
 const params = Promise.resolve({ id: '2' })

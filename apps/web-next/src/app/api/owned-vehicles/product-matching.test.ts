@@ -2,7 +2,7 @@
 import { NextRequest } from 'next/server'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { prisma } from '@/lib/prisma'
-import { resolveProductId } from '@/lib/server/owned-vehicles'
+import { resolveProductId } from '@/features/owned-vehicles/server'
 import { POST as matchProduct } from './match-product/route'
 import { POST as importVehicles } from './import/route'
 
@@ -22,12 +22,12 @@ vi.mock('@/lib/prisma', () => ({
 vi.mock('@/lib/server/auth', () => ({
   getAuthContext: async () => ({ session: { user: { email: 'test@example.com' } }, user: { id: 7 } })
 }))
-vi.mock('@/lib/csv-parser', async importOriginal => ({
-  ...await importOriginal<typeof import('@/lib/csv-parser')>(),
+vi.mock('@/features/csv-import/parser', async importOriginal => ({
+  ...await importOriginal<typeof import('@/features/csv-import/parser')>(),
   parseOwnedVehicleCSV: mocks.parse
 }))
-vi.mock('@/lib/server/owned-vehicles', async importOriginal => ({
-  ...await importOriginal<typeof import('@/lib/server/owned-vehicles')>(),
+vi.mock('@/features/owned-vehicles/server', async importOriginal => ({
+  ...await importOriginal<typeof import('@/features/owned-vehicles/server')>(),
   createOwnedVehicleInTransaction: mocks.createVehicle
 }))
 

@@ -2,7 +2,7 @@
 
 import { useState } from 'react'
 import { AdminPager } from '@/components/admin/AdminListControls'
-import { useAdminTags } from '@/features/tags/ui'
+import { useAdminTags, useTagDialog } from '@/features/tags/ui'
 import { Search, Plus, Edit2, Trash2, X } from 'lucide-react'
 import { TAG_CATEGORIES, getCategoryLabel } from '@/constants/tags'
 import type { AdminTagApiOutput } from '@/lib/contracts/api'
@@ -10,103 +10,12 @@ import type { AdminTagApiOutput } from '@/lib/contracts/api'
 export default function AdminTags() {
   const { tags, loading, failed, categoryFilter, setCategoryFilter, page, setPage, total, limit, fetchTags } = useAdminTags()
   const [searchTerm, setSearchTerm] = useState('')
-  // モーダル状態
-  const [dialog, setDialog] = useState<
-    { mode: '作成' } | { mode: '編集' | '削除'; tag: AdminTagApiOutput } | null
-  >(null)
-
-  // フォーム状態
-  const [formData, setFormData] = useState({
-    name: '',
-    category: '',
-    description: ''
-  })
-  const [formError, setFormError] = useState('')
-  const [submitting, setSubmitting] = useState(false)
+  const editor = useTagDialog(fetchTags)
+  const { handleCreateClick, handleEditClick, handleDeleteClick, dialog, submitting, handleDelete, closeForm } = editor
 
   const filteredTags = tags.filter(tag =>
     tag.name.toLowerCase().includes(searchTerm.toLowerCase())
   )
-
-  const handleCreateClick = () => {
-    setFormData({ name: '', category: '', description: '' })
-    setFormError('')
-    setDialog({ mode: '作成' })
-  }
-
-  const handleEditClick = (tag: AdminTagApiOutput) => {
-    setFormData({
-      name: tag.name,
-      category: tag.category,
-      description: tag.description || ''
-    })
-    setFormError('')
-    setDialog({ mode: '編集', tag })
-  }
-
-  const handleDeleteClick = (tag: AdminTagApiOutput) => {
-    setDialog({ mode: '削除', tag })
-  }
-
-  const editing = dialog?.mode === '編集' && dialog.tag
-  const action = editing ? '更新' : '作成'
-  const handleSubmit = async (event: React.FormEvent) => {
-    event.preventDefault()
-    if (submitting) return
-    setFormError('')
-    if (!formData.name || !formData.category) {
-      setFormError('名前とカテゴリは必須です')
-      return
-    }
-    setSubmitting(true)
-    try {
-      const response = await fetch(editing ? `/api/tags/${editing.id}` : '/api/tags', {
-        method: editing ? 'PUT' : 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(formData)
-      })
-      if (!response.ok) {
-        const data = await response.json()
-        setFormError(data.error || `タグの${action}に失敗しました`)
-        return
-      }
-      closeForm()
-      void fetchTags()
-    } catch (error) {
-      console.error('Tag save error:', error)
-      setFormError(`タグの${action}中にエラーが発生しました`)
-    } finally {
-      setSubmitting(false)
-    }
-  }
-
-  const closeForm = () => {
-    setDialog(null)
-  }
-
-  const handleDelete = async () => {
-    if (dialog?.mode !== '削除') return
-
-    setSubmitting(true)
-    try {
-      const response = await fetch(`/api/tags/${dialog.tag.id}`, {
-        method: 'DELETE'
-      })
-
-      if (response.ok) {
-        setDialog(null)
-        fetchTags()
-      } else {
-        const data = await response.json()
-        alert(data.error || 'タグの削除に失敗しました')
-      }
-    } catch (error) {
-      console.error('Tag deletion error:', error)
-      alert('タグの削除中にエラーが発生しました')
-    } finally {
-      setSubmitting(false)
-    }
-  }
 
   const totalPages = Math.ceil(total / limit)
 
@@ -157,100 +66,112 @@ export default function AdminTags() {
 
       <AdminPager page={page} totalPages={totalPages} changePage={setPage} disabled={false} />
 
-      {/* 作成・編集モーダル */}
-      {dialog && dialog.mode !== '削除' && (
-        <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
-          <div className="bg-white rounded-lg p-6 w-full max-w-md">
-            <div className="flex justify-between items-center mb-4">
-              <h2 className="text-xl font-bold text-gray-900">タグを{dialog.mode}</h2>
-              <button
-                disabled={submitting}
-                onClick={closeForm}
-                className="text-gray-400 hover:text-gray-600"
-              >
-                <X className="h-6 w-6" />
-              </button>
-            </div>
-
-            <form onSubmit={handleSubmit}>
-              {formError && (
-                <div className="mb-4 p-3 bg-red-50 border border-red-200 rounded-md text-red-600 text-sm">
-                  {formError}
-                </div>
-              )}
-
-              <div className="space-y-4">
-                <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-1">
-                    名前 <span className="text-red-500">*</span>
-                  </label>
-                  <input
-                    type="text"
-                    value={formData.name}
-                    onChange={(e) => setFormData({ ...formData, name: e.target.value })}
-                    className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
-                    maxLength={50}
-                    required
-                  />
-                </div>
-
-                <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-1">
-                    カテゴリ <span className="text-red-500">*</span>
-                  </label>
-                  <select
-                    value={formData.category}
-                    onChange={(e) => setFormData({ ...formData, category: e.target.value })}
-                    className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
-                    required
-                  >
-                    <option value="">選択してください</option>
-                    {TAG_CATEGORIES.map(cat => (
-                      <option key={cat.value} value={cat.value}>{cat.label}</option>
-                    ))}
-                  </select>
-                </div>
-
-                <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-1">
-                    説明
-                  </label>
-                  <textarea
-                    value={formData.description}
-                    onChange={(e) => setFormData({ ...formData, description: e.target.value })}
-                    className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
-                    rows={3}
-                  />
-                </div>
-              </div>
-
-              <div className="mt-6 flex justify-end space-x-3">
-                <button
-                  type="button"
-                  onClick={closeForm}
-                  className="px-4 py-2 border border-gray-300 rounded-md text-sm font-medium text-gray-700 hover:bg-gray-50"
-                  disabled={submitting}
-                >
-                  キャンセル
-                </button>
-                <button
-                  type="submit"
-                  className="px-4 py-2 bg-blue-600 text-white rounded-md text-sm font-medium hover:bg-blue-700 disabled:opacity-50"
-                  disabled={submitting}
-                >
-                  {action}{submitting && '中...'}
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
-      )}
+      {dialog && dialog.mode !== '削除' && <TagEditDialog editor={editor} />}
 
       {/* 削除確認ダイアログ */}
       {dialog?.mode === '削除' && (
         <TagDeleteDialog selectedTag={dialog.tag} submitting={submitting}
           handleDelete={handleDelete} onClose={closeForm} />
       )}
+    </div>
+  )
+}
+
+type Editor = ReturnType<typeof useTagDialog>
+
+function TagEditDialog({ editor }: { editor: Editor }) {
+  const { dialog, action, formError, submitting, closeForm, handleSubmit } = editor
+  return (
+    <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
+      <div className="bg-white rounded-lg p-6 w-full max-w-md">
+        <div className="flex justify-between items-center mb-4">
+          <h2 className="text-xl font-bold text-gray-900">タグを{dialog?.mode}</h2>
+          <button
+            disabled={submitting}
+            onClick={closeForm}
+            className="text-gray-400 hover:text-gray-600"
+          >
+            <X className="h-6 w-6" />
+          </button>
+        </div>
+
+        <form onSubmit={handleSubmit}>
+          {formError && (
+            <div className="mb-4 p-3 bg-red-50 border border-red-200 rounded-md text-red-600 text-sm">
+              {formError}
+            </div>
+          )}
+
+          <TagFields formData={editor.formData} setFormData={editor.setFormData} />
+
+          <div className="mt-6 flex justify-end space-x-3">
+            <button
+              type="button"
+              onClick={closeForm}
+              className="px-4 py-2 border border-gray-300 rounded-md text-sm font-medium text-gray-700 hover:bg-gray-50"
+              disabled={submitting}
+            >
+              キャンセル
+            </button>
+            <button
+              type="submit"
+              className="px-4 py-2 bg-blue-600 text-white rounded-md text-sm font-medium hover:bg-blue-700 disabled:opacity-50"
+              disabled={submitting}
+            >
+              {action}{submitting && '中...'}
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  )
+}
+
+function TagFields({ formData, setFormData }: Pick<Editor, 'formData' | 'setFormData'>) {
+  return (
+    <div className="space-y-4">
+      <div>
+        <label className="block text-sm font-medium text-gray-700 mb-1">
+          名前 <span className="text-red-500">*</span>
+        </label>
+        <input
+          type="text"
+          value={formData.name}
+          onChange={(e) => setFormData({ ...formData, name: e.target.value })}
+          className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
+          maxLength={50}
+          required
+        />
+      </div>
+
+      <div>
+        <label className="block text-sm font-medium text-gray-700 mb-1">
+          カテゴリ <span className="text-red-500">*</span>
+        </label>
+        <select
+          value={formData.category}
+          onChange={(e) => setFormData({ ...formData, category: e.target.value })}
+          className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
+          required
+        >
+          <option value="">選択してください</option>
+          {TAG_CATEGORIES.map(cat => (
+            <option key={cat.value} value={cat.value}>{cat.label}</option>
+          ))}
+        </select>
+      </div>
+
+      <div>
+        <label className="block text-sm font-medium text-gray-700 mb-1">
+          説明
+        </label>
+        <textarea
+          value={formData.description}
+          onChange={(e) => setFormData({ ...formData, description: e.target.value })}
+          className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
+          rows={3}
+        />
+      </div>
     </div>
   )
 }

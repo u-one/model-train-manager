@@ -1,9 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { prisma } from '@/lib/prisma'
 import { getAuthContext } from '@/lib/server/auth'
-import { z } from 'zod'
+import { productMatchSchema } from '@/features/products/contracts'
 import { apiErrorJson, apiErrorResponse } from '@/lib/server/api-errors'
-import { requireProductMatch, productMatchQuery } from '@/lib/server/product-matching'
+import { findMatchingProduct } from '@/features/products/matching'
 
 export async function POST(request: NextRequest) {
   try {
@@ -15,19 +14,11 @@ export async function POST(request: NextRequest) {
       return apiErrorJson('ユーザーが見つかりません', 404, 'NOT_FOUND')
     }
 
-    const parsed = z.object({ brand: z.string().trim().min(1).max(100), productCode: z.string().trim().min(1).max(100) }).strict().safeParse(await request.json())
+    const parsed = productMatchSchema.safeParse(await request.json())
     if (!parsed.success) return apiErrorResponse(parsed.error, 'メーカーと品番を確認してください')
     const { brand, productCode } = parsed.data
 
-    const candidates = await prisma.product.findMany({
-      ...productMatchQuery(brand, productCode),
-      include: { realVehicles: true }
-    })
-    const product = requireProductMatch(candidates, {
-      missing: 'マッチする製品が見つかりません',
-      suggestion: '新しい製品として登録するか、メーカー・品番を確認してください',
-      ambiguous: '一致する製品が複数あります'
-    })
+    const product = await findMatchingProduct(brand, productCode)
     return NextResponse.json({ product })
   } catch (error) {
     return apiErrorResponse(error, '製品を照合できませんでした')

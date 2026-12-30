@@ -12,8 +12,9 @@ import { useViewMode } from '@/hooks/useViewMode'
 export default function ProductsPage() {
   const router = useRouter()
   const { data: session } = useSession()
+  const viewer = session?.user.email ?? ''
   const { params, update, reset, setPage, refresh, data, loading, failed } =
-    useCatalogList('products')
+    useCatalogList('products', viewer)
   const { sortBy, sortOrder, page } = params
   const pagination = data?.pagination
   const { viewMode, setViewMode } = useViewMode()
@@ -62,7 +63,7 @@ export default function ProductsPage() {
           </div>
         </div>
 
-        <ProductResults key={session?.user?.email} products={data?.products} viewMode={viewMode} refresh={refresh} />
+        <ProductResults key={viewer} products={data?.products} viewMode={viewMode} refresh={refresh} />
         {failed ? (
             <p role="alert">一覧の取得に失敗しました。<button onClick={refresh}>再試行</button></p>
           ) : loading ? (

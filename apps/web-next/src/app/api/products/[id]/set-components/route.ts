@@ -1,21 +1,8 @@
-import { relatedProductInclude } from '@/lib/product-detail-query'
+import { listSetComponents, createSetComponent } from '@/features/products/server'
 import { NextRequest, NextResponse } from 'next/server'
-import { prisma } from '@/lib/prisma'
-import { PRODUCT_TYPE_SET, PRODUCT_TYPE_SET_SINGLE } from '@/constants/productTypes'
 import { getAuthContext, getAuthSession } from '@/lib/server/auth'
-import { productInputSchema } from '@/lib/contracts/product'
+import { componentInputSchema } from '@/features/products/contracts'
 import { apiErrorJson, apiErrorResponse } from '@/lib/server/api-errors'
-import { createProduct } from '@/lib/server/products'
-import { z } from 'zod'
-
-const componentInputSchema = z.object({
-  componentData: productInputSchema.omit({
-    type: true,
-    parentCode: true,
-    setProductIds: true,
-    linkOwnedVehicleId: true
-  })
-}).strict()
 
 // セットの構成車両一覧取得
 export async function GET(
@@ -27,31 +14,7 @@ export async function GET(
     const productId = Number(resolvedParams.id)
     if (!Number.isSafeInteger(productId) || productId < 1) return apiErrorJson('製品IDが不正です', 400, 'VALIDATION_ERROR')
 
-    // 指定された製品がセットかどうか確認
-    const setProduct = await prisma.product.findUnique({
-      where: { id: productId },
-      select: { brand: true, productCode: true, type: true }
-    })
-
-    if (!setProduct || setProduct.type !== PRODUCT_TYPE_SET) {
-      return apiErrorJson('製品が見つからないか、セットではありません', 400, 'VALIDATION_ERROR')
-    }
-
-    // ID関係を優先し、移行中は未解決の旧 parentCode 関係も表示する。
-    const components = await prisma.product.findMany({
-      where: setProduct.productCode
-        ? {
-            type: PRODUCT_TYPE_SET_SINGLE,
-            OR: [
-              { parentSets: { some: { setProductId: productId } } },
-              { brand: { equals: setProduct.brand, mode: 'insensitive' }, parentCode: { equals: setProduct.productCode, mode: 'insensitive' } }
-            ]
-          }
-        : { type: PRODUCT_TYPE_SET_SINGLE, parentSets: { some: { setProductId: productId } } },
-      include: relatedProductInclude(await getAuthSession()),
-      orderBy: { createdAt: 'asc' }
-    })
-
+    const components = await listSetComponents(productId, await getAuthSession())
     return NextResponse.json({ components })
   } catch (error) {
     return apiErrorResponse(error, 'セット構成を取得できませんでした')
@@ -77,25 +40,7 @@ export async function POST(
     if (!Number.isSafeInteger(productId) || productId < 1) return apiErrorJson('製品IDが不正です', 400, 'VALIDATION_ERROR')
     const { componentData } = componentInputSchema.parse(await request.json())
 
-    // 指定された製品がセットかどうか確認
-    const setProduct = await prisma.product.findUnique({
-      where: { id: productId },
-      select: { productCode: true, type: true }
-    })
-
-    if (!setProduct || setProduct.type !== PRODUCT_TYPE_SET) {
-      return apiErrorJson('製品が見つからないか、セットではありません', 400, 'VALIDATION_ERROR')
-    }
-
-    // 構成車両を作成（parentCodeを設定）
-    const input = productInputSchema.parse({
-      ...componentData,
-      type: PRODUCT_TYPE_SET_SINGLE,
-      parentCode: setProduct.productCode,
-      setProductIds: [productId]
-    })
-    const component = await createProduct(input, user.id)
-
+    const component = await createSetComponent(productId, componentData, user.id)
     return NextResponse.json(component, { status: 201 })
   } catch (error) {
     return apiErrorResponse(error, '構成製品を作成できませんでした')

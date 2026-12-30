@@ -8,13 +8,13 @@ const mocks = vi.hoisted(() => ({
   detail: vi.fn(), remove: vi.fn(), update: vi.fn()
 }))
 vi.mock('@/features/owned-vehicles/server', () => ({
-  getVehicleDetail: mocks.detail, deleteVehicle: mocks.remove
+  getVehicleDetail: mocks.detail, deleteVehicle: mocks.remove,
+  updateOwnedVehicle: mocks.update, updateOwnedVehicleImageUrls: mocks.save
 }))
 vi.mock('@/lib/prisma', () => ({ prisma: {} }))
 vi.mock('@/lib/server/auth', () => ({ getAuthContext: mocks.auth }))
-vi.mock('@/lib/server/products', () => ({ linkProductToOwnedVehicle: mocks.link }))
-vi.mock('@/lib/server/owned-vehicles', () => ({ updateOwnedVehicle: mocks.update, updateOwnedVehicleImageUrls: mocks.save }))
-vi.mock('@/lib/server/image-auth', () => ({
+vi.mock('@/features/owned-vehicles/links', () => ({ linkProductToOwnedVehicle: mocks.link }))
+vi.mock('@/features/images/server', () => ({
   authorizeImageEntity: mocks.access,
   imageUrlBelongsToEntity: (url: string) => url.startsWith('/uploads/owned-vehicles/1/')
 }))

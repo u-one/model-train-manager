@@ -2,6 +2,7 @@
 
 import { useEffect, useState, type ReactNode } from 'react'
 import { useRouter } from 'next/navigation'
+import { useDetailDelete } from '@/hooks/useDetailDelete'
 import ImageGallery from '@/components/ImageGallery'
 
 type DetailProps<T> = {
@@ -57,21 +58,7 @@ type ActionsProps = {
 
 export function DetailActions({ path, list, confirmation, children }: ActionsProps) {
   const router = useRouter()
-  const [deleting, setDeleting] = useState(false)
-
-  async function remove() {
-    if (!confirm(confirmation)) return
-    setDeleting(true)
-    try {
-      const response = await fetch('/api' + path, { method: 'DELETE' })
-      if (response.ok) router.push(list)
-      else alert('削除に失敗しました')
-    } catch {
-      alert('削除中にエラーが発生しました')
-    } finally {
-      setDeleting(false)
-    }
-  }
+  const { deleting, remove } = useDetailDelete(path, list, confirmation)
 
   return (
     <div className="flex space-x-2">

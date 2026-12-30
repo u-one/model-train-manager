@@ -32,3 +32,32 @@ it.each([200, 503])('タグ一覧が空または取得失敗でも既存の選�
   await screen.findByText('タグで絞り込み')
   expect(onTagsChange).not.toHaveBeenCalled()
 })
+
+
+it('「なし」はそのカテゴリのタグだけを外し、再選択すると条件を解除する', async () => {
+  vi.stubGlobal('fetch', vi.fn().mockResolvedValue(Response.json({
+    categories: [{ category: 'vehicle_type' }, { category: 'other' }],
+    tags: [{ id: 7, category: 'vehicle_type', name: '電車' }, { id: 2, category: 'other', name: '限定' }]
+  })))
+  const callbacks = { onTagsChange: vi.fn(), onNoTagsCategoriesChange: vi.fn(), onOperatorChange: vi.fn() }
+  const { rerender } = render(<TagFilter {...callbacks} selectedTags={[7, 2]} operator="OR" noTagsCategories={[]} />)
+  expect(await screen.findByText(/いずれかに一致/)).toBeVisible()
+  fireEvent.click(screen.getByText('AND'))
+  expect(callbacks.onOperatorChange).toHaveBeenCalledWith('AND')
+  rerender(<TagFilter {...callbacks} selectedTags={[7, 2]} operator="AND" noTagsCategories={[]} />)
+  expect(screen.getByText(/すべてに一致/)).toBeVisible()
+  fireEvent.click(screen.getByLabelText(/車種が未設定/))
+  expect(callbacks.onNoTagsCategoriesChange).toHaveBeenCalledWith(['vehicle_type'])
+  expect(callbacks.onTagsChange).toHaveBeenCalledWith([2])
+  rerender(<TagFilter {...callbacks} selectedTags={[2]} operator="AND" noTagsCategories={['vehicle_type']} />)
+  fireEvent.click(screen.getByLabelText(/車種が未設定/))
+  expect(callbacks.onNoTagsCategoriesChange).toHaveBeenLastCalledWith([])
+  fireEvent.click(screen.getByText('other'))
+  expect(screen.queryByText('限定')).toBeNull()
+  fireEvent.click(screen.getByText('other'))
+  fireEvent.click(screen.getByText('限定'))
+  expect(callbacks.onTagsChange).toHaveBeenLastCalledWith([])
+  fireEvent.click(screen.getByText('クリア (2)'))
+  expect(callbacks.onNoTagsCategoriesChange).toHaveBeenCalledTimes(3)
+  expect(callbacks.onTagsChange).toHaveBeenCalledTimes(3)
+})

@@ -1,5 +1,6 @@
 'use client'
 
+import Image from 'next/image'
 import { useState } from 'react'
 import { Upload, X, AlertCircle } from 'lucide-react'
 
@@ -46,11 +47,11 @@ export default function ImageUploader(props: ImageUploaderProps) {
       {currentImages.length > 0 && (
         <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4">
           {currentImages.map((url, index) => (
-            <div key={url} className="relative group">
-              <img
+            <div key={url} className="relative h-32 group">
+              <Image fill unoptimized
                 src={url}
                 alt={`画像 ${index + 1}`}
-                className="w-full h-32 object-cover rounded-lg"
+                className="object-cover rounded-lg"
               />
               <button
                 type="button"

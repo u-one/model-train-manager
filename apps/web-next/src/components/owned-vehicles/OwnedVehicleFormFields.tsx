@@ -101,7 +101,7 @@ export default function OwnedVehicleFormFields({
 
       <section className="bg-white p-6 rounded-lg shadow">
         <h2 className="text-xl font-semibold text-gray-900 mb-4">車両画像</h2>
-        {vehicleId ? <ImageUploader entityType="owned-vehicle" entityId={vehicleId} currentImages={imageUrls} onUploadComplete={urls => saveImageUrls([...new Set([...imageUrls, ...urls])])} onDelete={url => saveImageUrls(imageUrls.filter(item => item !== url))} /> : <p className="text-sm text-gray-500">ℹ️ 保有車両を作成後に画像をアップロードできます</p>}
+        {vehicleId ? <ImageUploader entityType="owned-vehicle" entityId={vehicleId} currentImages={imageUrls} onUploadComplete={urls => saveImageUrls([...new Set([...imageUrls, ...urls])])} onDelete={url => onImageUrlsChange(current => current.filter(item => item !== url))} /> : <p className="text-sm text-gray-500">ℹ️ 保有車両を作成後に画像をアップロードできます</p>}
       </section>
     </>
   )

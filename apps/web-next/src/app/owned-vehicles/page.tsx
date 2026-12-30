@@ -1,8 +1,7 @@
 'use client'
 
 import { useCatalogList } from '@/hooks/useCatalogList'
-import { MAX_CONVERSION_COUNT } from '@/constants/conversion'
-import { useState } from 'react'
+import { useVehicleActions } from '@/features/owned-vehicles/ui'
 import { useSession } from 'next-auth/react'
 import { useRouter } from 'next/navigation'
 import CatalogLayout from '@/components/catalog/CatalogLayout'
@@ -27,20 +26,12 @@ function VehicleCatalog({ owner }: { owner: string }) {
   const router = useRouter()
   const { params, update, reset, setPage, refresh, data, loading, failed } =
     useCatalogList('owned-vehicles', owner)
-  const { sortBy, sortOrder, page, limit } = params
+  const { page } = params
   const vehicles = data?.ownedVehicles ?? []
   const pagination = data?.pagination
   const { viewMode, setViewMode } = useViewMode()
-  const [selectedIds, setSelectedIds] = useState<Set<number>>(new Set())
-  const [selectMode, setSelectMode] = useState(false)
-  const toggleSelected = (vehicleId: number) => {
-    setSelectedIds(prev => {
-      const next = new Set(prev)
-      if (next.has(vehicleId)) next.delete(vehicleId)
-      else if (next.size < MAX_CONVERSION_COUNT) next.add(vehicleId)
-      return next
-    })
-  }
+  const actions = useVehicleActions(refresh)
+  const { selectedIds, selectMode, toggleSelected } = actions
 
   return (
     <CatalogLayout owned filters={params} update={update} reset={reset}>
@@ -59,48 +50,7 @@ function VehicleCatalog({ owner }: { owner: string }) {
             </div>
 
             <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3">
-              {/* 表示件数選択 */}
-              <div className="flex items-center space-x-2">
-                <label className="text-sm text-gray-700 whitespace-nowrap">表示件数:</label>
-                <select
-                  value={limit}
-                  onChange={(e) => update({ limit: Number(e.target.value) })}
-                  className="border border-gray-300 rounded px-2 py-1 text-sm"
-                >
-                  <option value={10}>10件</option>
-                  <option value={25}>25件</option>
-                  <option value={50}>50件</option>
-                  <option value={100}>100件</option>
-                  <option value={200}>200件</option>
-                  <option value={500}>500件</option>
-                  <option value={1000}>1000件</option>
-                </select>
-              </div>
-
-              {/* ソート選択 */}
-              <div className="flex items-center space-x-2">
-                <label className="text-sm text-gray-700 whitespace-nowrap">並び順:</label>
-                <select
-                  value={sortBy}
-                  onChange={(e) => update({ sortBy: e.target.value })}
-                  className="border border-gray-300 rounded px-2 py-1 text-sm flex-1 sm:flex-none"
-                >
-                  <option value="purchaseDate">購入日</option>
-                  <option value="createdAt">登録順</option>
-                  <option value="name">名称</option>
-                  <option value="managementId">管理ID</option>
-                  <option value="productCode">品番</option>
-                  <option value="category">分類順</option>
-                </select>
-                <button
-                  onClick={() => update({ sortOrder: sortOrder === 'asc' ? 'desc' : 'asc' })}
-                  className="px-2 py-1 border border-gray-300 rounded text-sm hover:bg-gray-100"
-                  title={sortOrder === 'asc' ? '昇順' : '降順'}
-                >
-                  {sortOrder === 'asc' ? '↑' : '↓'}
-                </button>
-              </div>
-
+              <VehicleSort params={params} update={update} />
               <div className="flex items-center gap-2 flex-wrap">
                 {/* 表示形式切り替え */}
                 <ViewModeToggle viewMode={viewMode} onViewModeChange={setViewMode} />
@@ -121,39 +71,84 @@ function VehicleCatalog({ owner }: { owner: string }) {
                 <VehicleActions
                   canConvert={vehicles.some(vehicle => vehicle.independentVehicle)}
                   hasVehicles={vehicles.length > 0}
-                  selectMode={selectMode}
-                  setSelectMode={setSelectMode}
-                  selectedIds={selectedIds}
-                  setSelectedIds={setSelectedIds}
-                  refresh={refresh}
+                  actions={actions}
                 />
               </div>
             </div>
           </div>
         </div>
 
-        {failed ? (
-            <p role="alert">一覧の取得に失敗しました。<button onClick={refresh}>再試行</button></p>
-          ) : loading ? (
-          <div className="text-center py-8">
-            <div className="animate-spin rounded-full h-32 w-32 border-b-2 border-blue-600 mx-auto"></div>
-            <p className="mt-4 text-gray-600">読み込み中...</p>
-          </div>
-        ) : (
-          <>
-            <VehicleResults vehicles={vehicles} viewMode={viewMode} selectMode={selectMode}
-              selectedIds={selectedIds} toggleSelected={toggleSelected} />
-            {/* ページネーション */}
-            {pagination && (
-              <Pagination
-                currentPage={page}
-                totalPages={pagination.totalPages}
-                onPageChange={setPage}
-              />
-            )}
-          </>
-        )}
+        <VehiclePageResults failed={failed} loading={loading} refresh={refresh}>
+          <VehicleResults vehicles={vehicles} viewMode={viewMode} selectMode={selectMode}
+            selectedIds={selectedIds} toggleSelected={toggleSelected} />
+          {pagination && <Pagination currentPage={page} totalPages={pagination.totalPages} onPageChange={setPage} />}
+        </VehiclePageResults>
       </main>
     </CatalogLayout>
+  )
+}
+
+function VehiclePageResults({ failed, loading, refresh, children }: {
+  failed: boolean
+  loading: boolean
+  refresh: () => void
+  children: React.ReactNode
+}) {
+  if (failed) return <p role="alert">一覧の取得に失敗しました。<button onClick={refresh}>再試行</button></p>
+  if (loading) return (
+    <div className="text-center py-8">
+      <div className="animate-spin rounded-full h-32 w-32 border-b-2 border-blue-600 mx-auto"></div>
+      <p className="mt-4 text-gray-600">読み込み中...</p>
+    </div>
+  )
+  return children
+}
+
+function VehicleSort({ params, update }: Pick<ReturnType<typeof useCatalogList>, 'params' | 'update'>) {
+  const { limit, sortBy, sortOrder } = params
+  return (
+    <>
+      {/* 表示件数選択 */}
+      <div className="flex items-center space-x-2">
+        <label className="text-sm text-gray-700 whitespace-nowrap">表示件数:</label>
+        <select
+          value={limit}
+          onChange={(e) => update({ limit: Number(e.target.value) })}
+          className="border border-gray-300 rounded px-2 py-1 text-sm"
+        >
+          <option value={10}>10件</option>
+          <option value={25}>25件</option>
+          <option value={50}>50件</option>
+          <option value={100}>100件</option>
+          <option value={200}>200件</option>
+          <option value={500}>500件</option>
+          <option value={1000}>1000件</option>
+        </select>
+      </div>
+
+      {/* ソート選択 */}
+      <div className="flex items-center space-x-2">
+        <label className="text-sm text-gray-700 whitespace-nowrap">並び順:</label>
+        <select
+          value={sortBy}
+          onChange={(e) => update({ sortBy: e.target.value })}
+          className="border border-gray-300 rounded px-2 py-1 text-sm flex-1 sm:flex-none"
+        >
+          <option value="purchaseDate">購入日</option>
+          <option value="createdAt">登録順</option>
+          <option value="name">名称</option>
+          <option value="managementId">管理ID</option>
+          <option value="productCode">品番</option>
+          <option value="category">分類順</option>
+        </select>
+        <button
+          onClick={() => update({ sortOrder: sortOrder === 'asc' ? 'desc' : 'asc' })}
+          className="px-2 py-1 border border-gray-300 rounded text-sm hover:bg-gray-100"
+          title={sortOrder === 'asc' ? '昇順' : '降順'}
+        >
+          {sortOrder === 'asc' ? '↑' : '↓'}
+        </button>
+      </div>
+    </>
   )
 }

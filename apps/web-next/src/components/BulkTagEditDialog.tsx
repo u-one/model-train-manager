@@ -10,25 +10,22 @@ interface BulkTagEditDialogProps {
   onComplete: () => void
 }
 
+type TagEditor = ReturnType<typeof useBulkTagEdit>
+
+const modeOptions = {
+  add: { label: '追加', description: '既存のタグを保持したまま、選択したタグを追加します' },
+  replace: { label: '上書き', description: '既存のタグを全て削除し、選択したタグのみに設定します' },
+  remove: { label: '削除', description: '選択したタグのみを削除します（他のタグは保持）' }
+}
+
 export default function BulkTagEditDialog({
   selectedProductIds,
   onClose,
   onComplete
 }: BulkTagEditDialogProps) {
-  const { tags, categories, loading, expandedCategories, toggleCategory, getTagsByCategory } = useTagCategories()
-  const { processing, mode, setMode, selectedTags, setSelectedTags, handleTagToggle, handleApply } =
-    useBulkTagEdit(selectedProductIds, onComplete, onClose)
-
-  const getModeDescription = () => {
-    switch (mode) {
-      case 'add':
-        return '既存のタグを保持したまま、選択したタグを追加します'
-      case 'replace':
-        return '既存のタグを全て削除し、選択したタグのみに設定します'
-      case 'remove':
-        return '選択したタグのみを削除します（他のタグは保持）'
-    }
-  }
+  const editor = useBulkTagEdit(selectedProductIds, onComplete, onClose)
+  const { processing, mode, selectedTags, handleApply } = editor
+  const { label, description } = modeOptions[mode]
 
   return (
     <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-4">
@@ -48,158 +45,8 @@ export default function BulkTagEditDialog({
 
         {/* コンテンツ */}
         <div className="px-6 py-4 space-y-6">
-          {/* モード選択 */}
-          <div>
-            <h3 className="text-sm font-medium text-gray-900 mb-3">編集モード</h3>
-            <div className="space-y-2">
-              <label className="flex items-start space-x-3 p-3 border border-gray-200 rounded cursor-pointer hover:bg-gray-50">
-                <input
-                  type="radio"
-                  name="mode"
-                  value="add"
-                  checked={mode === 'add'}
-                  onChange={() => setMode('add')}
-                  className="mt-1"
-                />
-                <div>
-                  <div className="font-medium text-gray-900">追加</div>
-                  <div className="text-sm text-gray-600">既存のタグを保持したまま、選択したタグを追加します</div>
-                </div>
-              </label>
-
-              <label className="flex items-start space-x-3 p-3 border border-gray-200 rounded cursor-pointer hover:bg-gray-50">
-                <input
-                  type="radio"
-                  name="mode"
-                  value="replace"
-                  checked={mode === 'replace'}
-                  onChange={() => setMode('replace')}
-                  className="mt-1"
-                />
-                <div>
-                  <div className="font-medium text-gray-900">上書き</div>
-                  <div className="text-sm text-gray-600">既存のタグを全て削除し、選択したタグのみに設定します</div>
-                </div>
-              </label>
-
-              <label className="flex items-start space-x-3 p-3 border border-gray-200 rounded cursor-pointer hover:bg-gray-50">
-                <input
-                  type="radio"
-                  name="mode"
-                  value="remove"
-                  checked={mode === 'remove'}
-                  onChange={() => setMode('remove')}
-                  className="mt-1"
-                />
-                <div>
-                  <div className="font-medium text-gray-900">削除</div>
-                  <div className="text-sm text-gray-600">選択したタグのみを削除します（他のタグは保持）</div>
-                </div>
-              </label>
-            </div>
-          </div>
-
-          {/* タグ選択 */}
-          <div>
-            <div className="flex items-center justify-between mb-3">
-              <h3 className="text-sm font-medium text-gray-900">タグ選択</h3>
-              {selectedTags.length > 0 && (
-                <button
-                  type="button"
-                  onClick={() => setSelectedTags([])}
-                  className="px-2 py-1 text-xs bg-gray-100 text-gray-700 rounded hover:bg-gray-200 transition-colors"
-                >
-                  クリア ({selectedTags.length})
-                </button>
-              )}
-            </div>
-
-            {/* 選択中のタグ表示 */}
-            {selectedTags.length > 0 && (
-              <div className="flex flex-wrap gap-1 p-3 bg-gray-50 border border-gray-200 rounded mb-3">
-                {tags.filter(tag => selectedTags.includes(tag.id)).map(tag => (
-                  <span
-                    key={tag.id}
-                    className={`text-xs px-2 py-1 rounded flex items-center space-x-1 ${getCategoryColor(tag.category)}`}
-                  >
-                    <span>{tag.name}</span>
-                    <button
-                      type="button"
-                      onClick={() => handleTagToggle(tag.id)}
-                      className="hover:opacity-70"
-                    >
-                      ×
-                    </button>
-                  </span>
-                ))}
-              </div>
-            )}
-
-            {/* カテゴリ別タグ選択 */}
-            {loading ? (
-              <div className="p-4 border border-gray-300 rounded-md bg-gray-50">
-                <p className="text-sm text-gray-500">タグを読み込み中...</p>
-              </div>
-            ) : (
-              <div className="border border-gray-300 rounded-md divide-y divide-gray-200">
-                {categories.map((categoryInfo) => {
-                  const categoryTags = getTagsByCategory(categoryInfo.category)
-                  const isExpanded = expandedCategories.has(categoryInfo.category)
-                  const selectedCount = categoryTags.filter(tag => selectedTags.includes(tag.id)).length
-
-                  return (
-                    <div key={categoryInfo.category}>
-                      <button
-                        type="button"
-                        onClick={() => toggleCategory(categoryInfo.category)}
-                        className="w-full flex items-center justify-between px-4 py-2 hover:bg-gray-50"
-                      >
-                        <div className="flex items-center space-x-2">
-                          <span className="text-sm font-medium text-gray-900">
-                            {getCategoryLabel(categoryInfo.category)}
-                          </span>
-                          {selectedCount > 0 && (
-                            <span className="bg-blue-100 text-blue-800 text-xs px-2 py-0.5 rounded">
-                              {selectedCount}選択中
-                            </span>
-                          )}
-                        </div>
-                        <svg
-                          className={`w-4 h-4 text-gray-500 transition-transform ${
-                            isExpanded ? 'transform rotate-180' : ''
-                          }`}
-                          fill="none"
-                          stroke="currentColor"
-                          viewBox="0 0 24 24"
-                        >
-                          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" />
-                        </svg>
-                      </button>
-
-                      {isExpanded && (
-                        <div className="px-4 py-2 bg-gray-50 grid grid-cols-2 sm:grid-cols-3 gap-2">
-                          {categoryTags.map(tag => (
-                            <label
-                              key={tag.id}
-                              className="flex items-center space-x-2 py-1 px-2 hover:bg-white rounded cursor-pointer text-sm"
-                            >
-                              <input
-                                type="checkbox"
-                                checked={selectedTags.includes(tag.id)}
-                                onChange={() => handleTagToggle(tag.id)}
-                                className="h-4 w-4 text-blue-600 focus:ring-blue-500 border-gray-300 rounded"
-                              />
-                              <span className="text-gray-700">{tag.name}</span>
-                            </label>
-                          ))}
-                        </div>
-                      )}
-                    </div>
-                  )
-                })}
-              </div>
-            )}
-          </div>
+          <TagModeSelector mode={mode} setMode={editor.setMode} />
+          <TagPicker editor={editor} />
 
           {/* プレビュー */}
           <div className="p-4 bg-blue-50 border border-blue-200 rounded">
@@ -207,9 +54,9 @@ export default function BulkTagEditDialog({
             <ul className="text-sm text-blue-800 space-y-1">
               <li>• 対象製品: {selectedProductIds.length}件</li>
               <li>• 選択タグ: {selectedTags.length}個</li>
-              <li>• モード: {mode === 'add' ? '追加' : mode === 'replace' ? '上書き' : '削除'}</li>
+              <li>• モード: {label}</li>
             </ul>
-            <p className="text-xs text-blue-700 mt-2">{getModeDescription()}</p>
+            <p className="text-xs text-blue-700 mt-2">{description}</p>
           </div>
         </div>
 
@@ -231,6 +78,143 @@ export default function BulkTagEditDialog({
           </button>
         </div>
       </div>
+    </div>
+  )
+}
+
+function TagModeSelector({ mode, setMode }: Pick<TagEditor, 'mode' | 'setMode'>) {
+  return (
+    <div>
+      <h3 className="text-sm font-medium text-gray-900 mb-3">編集モード</h3>
+      <div className="space-y-2">
+        {(['add', 'replace', 'remove'] as const).map(value => (
+          <label key={value} className="flex items-start space-x-3 p-3 border border-gray-200 rounded cursor-pointer hover:bg-gray-50">
+            <input type="radio" name="mode" value={value} checked={mode === value} onChange={() => setMode(value)} className="mt-1" />
+            <div>
+              <div className="font-medium text-gray-900">{modeOptions[value].label}</div>
+              <div className="text-sm text-gray-600">{modeOptions[value].description}</div>
+            </div>
+          </label>
+        ))}
+      </div>
+    </div>
+  )
+}
+
+function TagPicker({ editor }: { editor: TagEditor }) {
+  const catalog = useTagCategories()
+  const { tags, categories, loading } = catalog
+  const { selectedTags, setSelectedTags, handleTagToggle } = editor
+  return (
+    <div>
+      <div className="flex items-center justify-between mb-3">
+        <h3 className="text-sm font-medium text-gray-900">タグ選択</h3>
+        {selectedTags.length > 0 && (
+          <button
+            type="button"
+            onClick={() => setSelectedTags([])}
+            className="px-2 py-1 text-xs bg-gray-100 text-gray-700 rounded hover:bg-gray-200 transition-colors"
+          >
+            クリア ({selectedTags.length})
+          </button>
+        )}
+      </div>
+
+      {/* 選択中のタグ表示 */}
+      {selectedTags.length > 0 && (
+        <div className="flex flex-wrap gap-1 p-3 bg-gray-50 border border-gray-200 rounded mb-3">
+          {tags.filter(tag => selectedTags.includes(tag.id)).map(tag => (
+            <span
+              key={tag.id}
+              className={`text-xs px-2 py-1 rounded flex items-center space-x-1 ${getCategoryColor(tag.category)}`}
+            >
+              <span>{tag.name}</span>
+              <button
+                type="button"
+                onClick={() => handleTagToggle(tag.id)}
+                className="hover:opacity-70"
+              >
+                ×
+              </button>
+            </span>
+          ))}
+        </div>
+      )}
+
+      {/* カテゴリ別タグ選択 */}
+      {loading ? (
+        <div className="p-4 border border-gray-300 rounded-md bg-gray-50">
+          <p className="text-sm text-gray-500">タグを読み込み中...</p>
+        </div>
+      ) : (
+        <div className="border border-gray-300 rounded-md divide-y divide-gray-200">
+          {categories.map(({ category }) => (
+            <TagCategory key={category} category={category} catalog={catalog} editor={editor} />
+          ))}
+        </div>
+      )}
+    </div>
+  )
+}
+
+function TagCategory({ category, catalog, editor }: {
+  category: string
+  catalog: ReturnType<typeof useTagCategories>
+  editor: TagEditor
+}) {
+  const { expandedCategories, toggleCategory, getTagsByCategory } = catalog
+  const { selectedTags, handleTagToggle } = editor
+  const categoryTags = getTagsByCategory(category)
+  const isExpanded = expandedCategories.has(category)
+  const selectedCount = categoryTags.filter(tag => selectedTags.includes(tag.id)).length
+
+  return (
+    <div>
+      <button
+        type="button"
+        onClick={() => toggleCategory(category)}
+        className="w-full flex items-center justify-between px-4 py-2 hover:bg-gray-50"
+      >
+        <div className="flex items-center space-x-2">
+          <span className="text-sm font-medium text-gray-900">
+            {getCategoryLabel(category)}
+          </span>
+          {selectedCount > 0 && (
+            <span className="bg-blue-100 text-blue-800 text-xs px-2 py-0.5 rounded">
+              {selectedCount}選択中
+            </span>
+          )}
+        </div>
+        <svg
+          className={`w-4 h-4 text-gray-500 transition-transform ${
+            isExpanded ? 'transform rotate-180' : ''
+          }`}
+          fill="none"
+          stroke="currentColor"
+          viewBox="0 0 24 24"
+        >
+          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" />
+        </svg>
+      </button>
+
+      {isExpanded && (
+        <div className="px-4 py-2 bg-gray-50 grid grid-cols-2 sm:grid-cols-3 gap-2">
+          {categoryTags.map(tag => (
+            <label
+              key={tag.id}
+              className="flex items-center space-x-2 py-1 px-2 hover:bg-white rounded cursor-pointer text-sm"
+            >
+              <input
+                type="checkbox"
+                checked={selectedTags.includes(tag.id)}
+                onChange={() => handleTagToggle(tag.id)}
+                className="h-4 w-4 text-blue-600 focus:ring-blue-500 border-gray-300 rounded"
+              />
+              <span className="text-gray-700">{tag.name}</span>
+            </label>
+          ))}
+        </div>
+      )}
     </div>
   )
 }

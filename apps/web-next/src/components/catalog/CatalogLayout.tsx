@@ -14,8 +14,6 @@ interface Props {
 export default function CatalogLayout({ owned, filters, update, reset, children }: Props) {
   const { search, brand, type, selectedTags, tagOperator, noTagsCategories,
     showSetSingle, statusFilter, conditionFilter, independentFilter } = filters
-  const brands = ['KATO', 'TOMIX', 'マイクロエース', 'グリーンマックス']
-  if (!owned) brands.push('モデモ')
   const [isMobileFilterOpen, setIsMobileFilterOpen] = useState(false)
   const hasActiveFilters = [statusFilter, conditionFilter, independentFilter, search, brand, type,
     showSetSingle, selectedTags.length, noTagsCategories.length].some(Boolean)
@@ -56,93 +54,8 @@ export default function CatalogLayout({ owned, filters, update, reset, children 
           />
         </div>
 
-        {owned && <>
-          {/* ステータスフィルタ */}
-          <div className="mb-6">
-            <div className="text-sm font-semibold text-gray-700 mb-3">ステータス</div>
-            <select
-              value={statusFilter}
-              onChange={(e) => update({ statusFilter: e.target.value })}
-              className="w-full border border-gray-300 rounded px-3 py-2 text-sm focus:ring-blue-500 focus:border-blue-500"
-            >
-              <option value="">すべて</option>
-              <option value="NORMAL">正常</option>
-              <option value="NEEDS_REPAIR">要修理</option>
-              <option value="BROKEN">故障中</option>
-            </select>
-          </div>
-
-          {/* 保管状態フィルタ */}
-          <div className="mb-6">
-            <div className="text-sm font-semibold text-gray-700 mb-3">保管状態</div>
-            <select
-              value={conditionFilter}
-              onChange={(e) => update({ conditionFilter: e.target.value })}
-              className="w-full border border-gray-300 rounded px-3 py-2 text-sm focus:ring-blue-500 focus:border-blue-500"
-            >
-              <option value="">すべて</option>
-              <option value="WITH_CASE">ケースあり</option>
-              <option value="WITHOUT_CASE">ケースなし</option>
-            </select>
-          </div>
-
-          {/* 車両タイプフィルタ */}
-          <div className="mb-6">
-            <div className="text-sm font-semibold text-gray-700 mb-3">車両タイプ</div>
-            <select
-              value={independentFilter}
-              onChange={(e) => update({ independentFilter: e.target.value })}
-              className="w-full border border-gray-300 rounded px-3 py-2 text-sm focus:ring-blue-500 focus:border-blue-500"
-            >
-              <option value="">すべて</option>
-              <option value="true">独立車両のみ</option>
-              <option value="false">製品リンク済みのみ</option>
-            </select>
-          </div>
-
-        </>}
-        {/* メーカーフィルタ */}
-        <div className="mb-6">
-          <div className="text-sm font-semibold text-gray-700 mb-3">メーカー</div>
-          <div className="space-y-2">
-            {brands.map((b) => (
-              <label key={b} className="flex items-center text-sm">
-                <input
-                  type="radio"
-                  name="brand"
-                  checked={brand === b}
-                  onChange={() => update({ brand: brand === b ? '' : b })}
-                  className="mr-2"
-                />
-                {b}
-              </label>
-            ))}
-          </div>
-        </div>
-
-        {/* 種別フィルタ */}
-        <div className="mb-6">
-          <div className="text-sm font-semibold text-gray-700 mb-3">種別</div>
-          <div className="space-y-2">
-            {PRODUCT_TYPES.map((t) => (
-              <label key={t.value} className="flex items-center text-sm">
-                <input
-                  type="checkbox"
-                  checked={type === t.value || (t.value === PRODUCT_TYPE_SET_SINGLE && showSetSingle)}
-                  onChange={() => {
-                    if (!owned && t.value === PRODUCT_TYPE_SET_SINGLE) {
-                      update({ showSetSingle: !showSetSingle })
-                    } else {
-                      update({ type: type === t.value ? '' : t.value })
-                    }
-                  }}
-                  className="mr-2"
-                />
-                {t.label}
-              </label>
-            ))}
-          </div>
-        </div>
+        {owned && <VehicleFilters filters={filters} update={update} />}
+        <ProductFilters filters={filters} update={update} owned={owned} />
 
         {/* タグフィルタ */}
         <div className="mb-6">
@@ -179,5 +92,109 @@ export default function CatalogLayout({ owned, filters, update, reset, children 
         {children}
       </div>
     </div>
+  )
+}
+
+type FilterProps = Pick<Props, 'filters' | 'update' | 'owned'>
+
+function VehicleFilters({ filters, update }: FilterProps) {
+  const { statusFilter, conditionFilter, independentFilter } = filters
+  return (
+    <>
+      {/* ステータスフィルタ */}
+      <div className="mb-6">
+        <div className="text-sm font-semibold text-gray-700 mb-3">ステータス</div>
+        <select
+          value={statusFilter}
+          onChange={(e) => update({ statusFilter: e.target.value })}
+          className="w-full border border-gray-300 rounded px-3 py-2 text-sm focus:ring-blue-500 focus:border-blue-500"
+        >
+          <option value="">すべて</option>
+          <option value="NORMAL">正常</option>
+          <option value="NEEDS_REPAIR">要修理</option>
+          <option value="BROKEN">故障中</option>
+        </select>
+      </div>
+
+      {/* 保管状態フィルタ */}
+      <div className="mb-6">
+        <div className="text-sm font-semibold text-gray-700 mb-3">保管状態</div>
+        <select
+          value={conditionFilter}
+          onChange={(e) => update({ conditionFilter: e.target.value })}
+          className="w-full border border-gray-300 rounded px-3 py-2 text-sm focus:ring-blue-500 focus:border-blue-500"
+        >
+          <option value="">すべて</option>
+          <option value="WITH_CASE">ケースあり</option>
+          <option value="WITHOUT_CASE">ケースなし</option>
+        </select>
+      </div>
+
+      {/* 車両タイプフィルタ */}
+      <div className="mb-6">
+        <div className="text-sm font-semibold text-gray-700 mb-3">車両タイプ</div>
+        <select
+          value={independentFilter}
+          onChange={(e) => update({ independentFilter: e.target.value })}
+          className="w-full border border-gray-300 rounded px-3 py-2 text-sm focus:ring-blue-500 focus:border-blue-500"
+        >
+          <option value="">すべて</option>
+          <option value="true">独立車両のみ</option>
+          <option value="false">製品リンク済みのみ</option>
+        </select>
+      </div>
+    </>
+  )
+}
+
+function ProductFilters({ filters, update, owned }: FilterProps) {
+  const { brand, type, showSetSingle } = filters
+  const brands = ['KATO', 'TOMIX', 'マイクロエース', 'グリーンマックス']
+  if (!owned) brands.push('モデモ')
+  return (
+    <>
+      {/* メーカーフィルタ */}
+      <div className="mb-6">
+        <div className="text-sm font-semibold text-gray-700 mb-3">メーカー</div>
+        <div className="space-y-2">
+          {brands.map((b) => (
+            <label key={b} className="flex items-center text-sm">
+              <input
+                type="radio"
+                name="brand"
+                checked={brand === b}
+                onChange={() => update({ brand: b })}
+                className="mr-2"
+              />
+              {b}
+            </label>
+          ))}
+        </div>
+      </div>
+
+      {/* 種別フィルタ */}
+      <div className="mb-6">
+        <div className="text-sm font-semibold text-gray-700 mb-3">種別</div>
+        <div className="space-y-2">
+          {PRODUCT_TYPES.map((t) => (
+            <label key={t.value} className="flex items-center text-sm">
+              <input
+                type="checkbox"
+                checked={type === t.value || (t.value === PRODUCT_TYPE_SET_SINGLE && showSetSingle)}
+                onChange={() => {
+                  if (!owned && t.value === PRODUCT_TYPE_SET_SINGLE) {
+                    update({ showSetSingle: !showSetSingle })
+                  } else {
+                    update({ type: type === t.value ? '' : t.value })
+                  }
+                }}
+                className="mr-2"
+              />
+              {t.label}
+            </label>
+          ))}
+        </div>
+      </div>
+    </>
   )
 }

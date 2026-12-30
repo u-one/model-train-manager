@@ -59,14 +59,16 @@ it('画像追加時は重複を除いて保存し、削除後は残ったURLだ�
   expect(persist).toHaveBeenCalledWith(['/a.png', '/b.png'])
   fireEvent.click(screen.getByLabelText('画像 1 を削除'))
   await waitFor(() => expect(screen.getByAltText('画像 1')).toHaveAttribute('src', '/b.png'))
-  expect(persist).toHaveBeenLastCalledWith(['/b.png'])
+  expect(persist).toHaveBeenCalledTimes(1)
 })
 
 it('画像URLの保存が失敗したらプレビューを更新しない', async () => {
-  vi.stubGlobal('fetch', vi.fn().mockResolvedValue(Response.json({})))
+  vi.stubGlobal('fetch', vi.fn().mockResolvedValue(Response.json({ url: '/b.png' })))
   vi.stubGlobal('confirm', () => true)
-  render(<Editor vehicleId="5" persist={vi.fn().mockRejectedValue(new Error('画像の保存失敗'))} />)
-  fireEvent.click(screen.getByLabelText('画像 1 を削除'))
+  const { container } = render(<Editor vehicleId="5" persist={vi.fn().mockRejectedValue(new Error('画像の保存失敗'))} />)
+  fireEvent.change(container.querySelector('input[type=file]')!, {
+    target: { files: [new File(['b'], 'b.png')] }
+  })
   expect(await screen.findByText('画像の保存失敗')).toBeVisible()
   expect(screen.getByAltText('画像 1')).toHaveAttribute('src', '/a.png')
 })

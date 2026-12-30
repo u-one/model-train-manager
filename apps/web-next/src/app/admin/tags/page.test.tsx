@@ -4,6 +4,45 @@ import AdminTags from './page'
 
 afterEach(() => vi.unstubAllGlobals())
 
+it('削除に失敗したらダイアログを維持し、再試行中に離れた場合は通信を中止する', async () => {
+  const data = { tags: [{ id: 3, name: '特急', category: 'vehicle_type' }], total: 1 }
+  const request = vi.fn().mockResolvedValueOnce(Response.json(data))
+    .mockResolvedValueOnce(Response.json({ error: '削除失敗' }, { status: 409 }))
+    .mockReturnValueOnce(new Promise(() => {}))
+  vi.stubGlobal('fetch', request)
+  vi.stubGlobal('alert', vi.fn())
+  const { unmount } = render(<AdminTags />)
+  fireEvent.click(await screen.findByLabelText('特急を削除'))
+  fireEvent.click(screen.getByText('削除'))
+  await waitFor(() => expect(alert).toHaveBeenCalledWith('削除失敗'))
+  fireEvent.click(await screen.findByText('削除'))
+  const signal = request.mock.calls[2][1].signal
+  expect(signal.aborted).toBe(false)
+  unmount()
+  expect(signal.aborted).toBe(true)
+})
+
+it('編集と削除は選択したタグへ送信し、成功ごとに一覧を再取得する', async () => {
+  const data = { tags: [{ id: 3, name: '特急', category: 'vehicle_type' }], total: 1 }
+  const request = vi.fn()
+    .mockResolvedValueOnce(Response.json(data))
+    .mockResolvedValueOnce(Response.json({}))
+    .mockResolvedValueOnce(Response.json(data))
+    .mockResolvedValueOnce(Response.json({}))
+    .mockResolvedValueOnce(Response.json({ tags: [], total: 0 }))
+  vi.stubGlobal('fetch', request)
+  render(<AdminTags />)
+  fireEvent.click(await screen.findByLabelText('特急を編集'))
+  fireEvent.click(screen.getByText('更新'))
+  await waitFor(() => expect(screen.queryByText('タグを編集')).toBeNull())
+  expect(request).toHaveBeenCalledWith('/api/tags/3', expect.objectContaining({ method: 'PUT' }))
+  fireEvent.click(await screen.findByLabelText('特急を削除'))
+  fireEvent.click(screen.getByText('削除'))
+  await waitFor(() => expect(request).toHaveBeenCalledTimes(5))
+  expect(request).toHaveBeenCalledWith('/api/tags/3', expect.objectContaining({ method: 'DELETE' }))
+  expect(screen.queryByLabelText('特急を編集')).toBeNull()
+})
+
 it('タグ編集をキャンセルした後は新規作成をPOSTし、失敗後は入力を残す', async () => {
   const data = { tags: [{ id: 3, name: '特急', category: 'vehicle_type' }], total: 1 }
   const request = vi.fn().mockResolvedValueOnce(Response.json(data))

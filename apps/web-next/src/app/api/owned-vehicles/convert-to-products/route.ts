@@ -1,9 +1,8 @@
-import { MAX_CONVERSION_COUNT } from '@/constants/conversion'
+import { conversionSchema } from '@/features/owned-vehicles/contracts'
 import { NextRequest, NextResponse } from 'next/server'
-import { z } from 'zod'
 import { getAuthContext } from '@/lib/server/auth'
 import { apiErrorJson, apiErrorResponse } from '@/lib/server/api-errors'
-import { convertIndependentVehiclesToProducts } from '@/lib/server/products'
+import { convertIndependentVehiclesToProducts } from '@/features/owned-vehicles/links'
 
 // 独立車両の一括製品変換API
 export async function POST(request: NextRequest) {
@@ -14,9 +13,7 @@ export async function POST(request: NextRequest) {
     }
     if (!auth.user) return apiErrorJson('ユーザーが見つかりません', 404, 'NOT_FOUND')
 
-    const parsed = z.object({
-      ownedVehicleIds: z.array(z.number().int().positive()).min(1).max(MAX_CONVERSION_COUNT).refine(ids => new Set(ids).size === ids.length)
-    }).strict().safeParse(await request.json())
+    const parsed = conversionSchema.safeParse(await request.json())
     if (!parsed.success) return apiErrorResponse(parsed.error, '一括変換の入力値を確認してください')
 
     const results = await convertIndependentVehiclesToProducts(parsed.data.ownedVehicleIds, auth.user.id)

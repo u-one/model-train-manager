@@ -1,7 +1,7 @@
 'use client'
 
 import { useSession } from 'next-auth/react'
-import { useHomeStats, type UserStats } from '@/hooks/useHomeStats'
+import { useHomeStats, type UserStats, type PublicStats } from '@/features/stats/ui'
 import { vehicleIdentity } from '@/features/owned-vehicles/ui'
 import Link from 'next/link'
 import { useAdmin } from '@/hooks/useAdmin'
@@ -47,141 +47,149 @@ export default function HomePage() {
         {userStats && <UserSummary userStats={userStats} isAdmin={isAdmin} />}
 
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-          {/* 左側: 製品統計とタグ一覧 */}
-          {publicStats && (
-            <div className="space-y-6">
-              {/* 製品統計 */}
-              <div className="bg-white rounded-lg shadow">
-                <div className="p-4 border-b border-gray-200">
-                  <h3 className="text-lg font-medium text-gray-900">製品統計</h3>
-                </div>
-                <div className="p-4">
-                  <div className="text-center">
-                    <div className="text-3xl font-bold text-blue-600 mb-2">
-                      {publicStats.totalProducts.toLocaleString()}
-                    </div>
-                    <div className="text-sm text-gray-600">製品登録数</div>
-                  </div>
-                </div>
-              </div>
-
-              {/* タグ一覧 */}
-              {publicStats.popularTags.length > 0 && (
-                <div className="bg-white rounded-lg shadow">
-                  <div className="p-4 border-b border-gray-200">
-                    <h3 className="text-lg font-medium text-gray-900">タグ一覧</h3>
-                  </div>
-                  <div className="p-4">
-                    <div className="space-y-2">
-                      {publicStats.popularTags.map((tag) => (
-                        <Link
-                          key={tag.id}
-                          href={`/products?tags=${tag.id}`}
-                          className="flex justify-between items-center hover:bg-gray-50 p-2 rounded transition-colors"
-                        >
-                          <span className="text-gray-800">{tag.name}</span>
-                          <span className="text-gray-500 text-sm">
-                            {tag._count.productTags}件
-                          </span>
-                        </Link>
-                      ))}
-                    </div>
-                  </div>
-                </div>
-              )}
-            </div>
-          )}
-
-          {/* 右側: 最近登録 */}
-          {publicStats && publicStats.recentProducts.length > 0 && (
-            <div className="bg-white rounded-lg shadow">
-              <div className="p-4 border-b border-gray-200">
-                <h3 className="text-lg font-medium text-gray-900">最近登録</h3>
-              </div>
-              <div className="p-4">
-                <div className="space-y-3">
-                  {publicStats.recentProducts.map((product) => (
-                    <Link
-                      key={product.id}
-                      href={`/products/${product.id}`}
-                      className="block hover:bg-gray-50 p-3 rounded-lg transition-colors"
-                    >
-                      <div className="flex justify-between items-start">
-                        <div className="flex-1">
-                          <h4 className="font-medium text-gray-900">{product.name}</h4>
-                          <p className="text-sm text-gray-600">
-                            {product.brand} {product.productCode}
-                          </p>
-                          <div className="flex flex-wrap gap-1 mt-2">
-                            {product.productTags.slice(0, 3).map((pt) => (
-                              <span
-                                key={pt.tag.id}
-                                className="inline-block bg-gray-100 text-gray-700 text-xs px-2 py-1 rounded"
-                              >
-                                {pt.tag.name}
-                              </span>
-                            ))}
-                          </div>
-                        </div>
-                        <span className="text-xs text-gray-500 ml-4">
-                          {new Date(product.createdAt).toLocaleDateString()}
-                        </span>
-                      </div>
-                    </Link>
-                  ))}
-                </div>
-              </div>
-            </div>
-          )}
+          {publicStats && <PublicSummary publicStats={publicStats} />}
+          {publicStats && publicStats.recentProducts.length > 0 && <RecentProducts publicStats={publicStats} />}
         </div>
 
-        {/* 最近の保有車両（ログイン時のみ） */}
-        {recentVehicles.length > 0 && (
-          <div className="mt-6 bg-white rounded-lg shadow">
-            <div className="p-4 border-b border-gray-200">
-              <h3 className="text-lg font-medium text-gray-900">最近の保有車両</h3>
+        {recentVehicles.length > 0 && <RecentVehicles recentVehicles={recentVehicles} />}
+
+      </div>
+    </div>
+  )
+}
+
+function PublicSummary({ publicStats }: { publicStats: PublicStats }) {
+  return (
+    <div className="space-y-6">
+      {/* 製品統計 */}
+      <div className="bg-white rounded-lg shadow">
+        <div className="p-4 border-b border-gray-200">
+          <h3 className="text-lg font-medium text-gray-900">製品統計</h3>
+        </div>
+        <div className="p-4">
+          <div className="text-center">
+            <div className="text-3xl font-bold text-blue-600 mb-2">
+              {publicStats.totalProducts.toLocaleString()}
             </div>
-            <div className="p-4">
-              <div className="space-y-3">
-                {recentVehicles.map(vehicle => {
-                  const { vehicleName, brand, productCode } = vehicleIdentity(vehicle, '(独立記録)')
-                  return (
-                  <Link
-                    key={vehicle.id}
-                    href={`/owned-vehicles/${vehicle.id}`}
-                    className="block hover:bg-gray-50 p-3 rounded-lg transition-colors"
-                  >
-                    <div className="flex justify-between items-start">
-                      <div className="flex-1">
-                        <h4 className="font-medium text-gray-900">
-                          {vehicleName}
-                        </h4>
-                        <p className="text-sm text-gray-600">
-                          {brand}
-                          {productCode && ` ${productCode}`}
-                        </p>
-                        <p className="text-xs text-gray-500">
-                          管理ID: {vehicle.managementId || '未設定'} |
-                          状態: {STATUS_LABELS[vehicle.currentStatus] || vehicle.currentStatus}
-                        </p>
-                      </div>
-                    </div>
-                  </Link>
-                  )
-                })}
-              </div>
-              <div className="mt-6 text-center">
+            <div className="text-sm text-gray-600">製品登録数</div>
+          </div>
+        </div>
+      </div>
+
+      {/* タグ一覧 */}
+      {publicStats.popularTags.length > 0 && (
+        <div className="bg-white rounded-lg shadow">
+          <div className="p-4 border-b border-gray-200">
+            <h3 className="text-lg font-medium text-gray-900">タグ一覧</h3>
+          </div>
+          <div className="p-4">
+            <div className="space-y-2">
+              {publicStats.popularTags.map((tag) => (
                 <Link
-                  href="/owned-vehicles"
-                  className="text-blue-600 hover:text-blue-700 font-medium"
+                  key={tag.id}
+                  href={`/products?tags=${tag.id}`}
+                  className="flex justify-between items-center hover:bg-gray-50 p-2 rounded transition-colors"
                 >
-                  すべての保有車両を見る →
+                  <span className="text-gray-800">{tag.name}</span>
+                  <span className="text-gray-500 text-sm">
+                    {tag._count.productTags}件
+                  </span>
                 </Link>
-              </div>
+              ))}
             </div>
           </div>
-        )}
+        </div>
+      )}
+    </div>
+  )
+}
 
+function RecentProducts({ publicStats }: { publicStats: PublicStats }) {
+  return (
+    <div className="bg-white rounded-lg shadow">
+      <div className="p-4 border-b border-gray-200">
+        <h3 className="text-lg font-medium text-gray-900">最近登録</h3>
+      </div>
+      <div className="p-4">
+        <div className="space-y-3">
+          {publicStats.recentProducts.map((product) => (
+            <Link
+              key={product.id}
+              href={`/products/${product.id}`}
+              className="block hover:bg-gray-50 p-3 rounded-lg transition-colors"
+            >
+              <div className="flex justify-between items-start">
+                <div className="flex-1">
+                  <h4 className="font-medium text-gray-900">{product.name}</h4>
+                  <p className="text-sm text-gray-600">
+                    {product.brand} {product.productCode}
+                  </p>
+                  <div className="flex flex-wrap gap-1 mt-2">
+                    {product.productTags.slice(0, 3).map((pt) => (
+                      <span
+                        key={pt.tag.id}
+                        className="inline-block bg-gray-100 text-gray-700 text-xs px-2 py-1 rounded"
+                      >
+                        {pt.tag.name}
+                      </span>
+                    ))}
+                  </div>
+                </div>
+                <span className="text-xs text-gray-500 ml-4">
+                  {new Date(product.createdAt).toLocaleDateString()}
+                </span>
+              </div>
+            </Link>
+          ))}
+        </div>
+      </div>
+    </div>
+  )
+}
+
+function RecentVehicles({ recentVehicles }: { recentVehicles: UserStats['recentOwnedVehicles'] }) {
+  return (
+    <div className="mt-6 bg-white rounded-lg shadow">
+      <div className="p-4 border-b border-gray-200">
+        <h3 className="text-lg font-medium text-gray-900">最近の保有車両</h3>
+      </div>
+      <div className="p-4">
+        <div className="space-y-3">
+          {recentVehicles.map(vehicle => {
+            const { vehicleName, brand, productCode } = vehicleIdentity(vehicle, '(独立記録)')
+            return (
+            <Link
+              key={vehicle.id}
+              href={`/owned-vehicles/${vehicle.id}`}
+              className="block hover:bg-gray-50 p-3 rounded-lg transition-colors"
+            >
+              <div className="flex justify-between items-start">
+                <div className="flex-1">
+                  <h4 className="font-medium text-gray-900">
+                    {vehicleName}
+                  </h4>
+                  <p className="text-sm text-gray-600">
+                    {brand}
+                    {productCode && ` ${productCode}`}
+                  </p>
+                  <p className="text-xs text-gray-500">
+                    管理ID: {vehicle.managementId || '未設定'} |
+                    状態: {STATUS_LABELS[vehicle.currentStatus] || vehicle.currentStatus}
+                  </p>
+                </div>
+              </div>
+            </Link>
+            )
+          })}
+        </div>
+        <div className="mt-6 text-center">
+          <Link
+            href="/owned-vehicles"
+            className="text-blue-600 hover:text-blue-700 font-medium"
+          >
+            すべての保有車両を見る →
+          </Link>
+        </div>
       </div>
     </div>
   )

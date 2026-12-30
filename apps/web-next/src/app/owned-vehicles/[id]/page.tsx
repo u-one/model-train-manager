@@ -4,16 +4,12 @@ import { use } from 'react'
 import { useSession } from 'next-auth/react'
 import { useRouter } from 'next/navigation'
 import Link from 'next/link'
+import { VehiclePurchase, VehicleNotes } from '@/features/owned-vehicles/ui'
 import AuthGuard from '@/components/AuthGuard'
 import { Detail, DetailActions, DetailImages, DetailSection, Field } from '@/components/shared/Detail'
 import { statusLabels, conditionLabels } from '@/constants/vehicle'
 import type { OwnedVehicleDetailApiOutput } from '@/lib/contracts/api'
 import MaintenanceSection from '@/components/maintenance/MaintenanceSection'
-
-const purchaseConditionLabels: Record<string, string> = {
-  NEW: '新品',
-  USED: '中古'
-}
 
 type Vehicle = OwnedVehicleDetailApiOutput
 const loadVehicle = (response: Response): Promise<Vehicle> => response.json()
@@ -34,8 +30,8 @@ export default function OwnedVehicleDetailPage({ params }: { params: Promise<{ i
               <div className="lg:col-span-2 space-y-6">
                 <VehicleInfo vehicle={vehicle} />
                 <Components vehicles={vehicle.componentOwnedVehicles} />
-                <Purchase vehicle={vehicle} />
-                <Notes vehicle={vehicle} />
+                <VehiclePurchase vehicle={vehicle} />
+                <VehicleNotes vehicle={vehicle} />
                 <MaintenanceSection vehicleId={vehicle.id} initialRecords={vehicle.maintenanceRecords} />
               </div>
             </div>
@@ -163,40 +159,6 @@ function Components({ vehicles }: { vehicles: Vehicle['componentOwnedVehicles'] 
           </Link>
         ))}
       </div>
-    </DetailSection>
-  )
-}
-
-function Purchase({ vehicle }: { vehicle: Vehicle }) {
-  const { purchaseDate, purchaseCondition, purchasePriceIncludingTax, purchaseStore } = vehicle
-  return (
-    <DetailSection title="購入情報">
-      <div className="grid grid-cols-2 gap-4">
-        <Field label="購入日">{purchaseDate && new Date(purchaseDate).toLocaleDateString('ja-JP')}</Field>
-        <Field label="購入時状態">{purchaseCondition && purchaseConditionLabels[purchaseCondition]}</Field>
-        <Field label="購入価格">{purchasePriceIncludingTax !== null ? `¥${purchasePriceIncludingTax.toLocaleString()}` : null}</Field>
-        <Field label="購入店">{purchaseStore}</Field>
-      </div>
-    </DetailSection>
-  )
-}
-
-function Notes({ vehicle }: { vehicle: Vehicle }) {
-  if (!vehicle.notes && !vehicle.maintenanceNotes) return null
-  return (
-    <DetailSection title="メモ">
-      {vehicle.notes && (
-        <div className="mb-4">
-          <h3 className="font-medium text-gray-900 mb-2">一般メモ:</h3>
-          <p className="text-gray-700 whitespace-pre-wrap">{vehicle.notes}</p>
-        </div>
-      )}
-      {vehicle.maintenanceNotes && (
-        <div>
-          <h3 className="font-medium text-gray-900 mb-2">整備メモ:</h3>
-          <p className="text-gray-700 whitespace-pre-wrap">{vehicle.maintenanceNotes}</p>
-        </div>
-      )}
     </DetailSection>
   )
 }

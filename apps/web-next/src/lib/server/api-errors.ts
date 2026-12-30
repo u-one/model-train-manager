@@ -32,23 +32,27 @@ const prismaErrors = new Map<string, Parameters<typeof apiErrorJson>>([
   ['P2000', ['入力値が保存可能な長さを超えています', 400, 'VALIDATION_ERROR']]
 ])
 
-export function apiErrorResponse(error: unknown, fallbackMessage: string) {
+export function describeApiError(error: unknown, fallbackMessage: string): Parameters<typeof apiErrorJson> {
   if (error instanceof AuthorizationError) {
-    return apiErrorJson(error.message, error.status, error.status === 401 ? 'UNAUTHENTICATED' : 'FORBIDDEN')
+    return [error.message, error.status, error.status === 401 ? 'UNAUTHENTICATED' : 'FORBIDDEN']
   }
   if (error instanceof ApiError) {
-    return apiErrorJson(error.message, error.status, error.code, error.details)
+    return [error.message, error.status, error.code, error.details]
   }
   if (error instanceof ZodError) {
-    return apiErrorJson('入力値を確認してください', 400, 'VALIDATION_ERROR', error.issues.map(issue => ({ path: issue.path, message: issue.message })))
+    return ['入力値を確認してください', 400, 'VALIDATION_ERROR', error.issues.map(issue => ({ path: issue.path, message: issue.message }))]
   }
   if (error instanceof SyntaxError) {
-    return apiErrorJson('JSON形式が正しくありません', 400, 'VALIDATION_ERROR')
+    return ['JSON形式が正しくありません', 400, 'VALIDATION_ERROR']
   }
   if (error instanceof Prisma.PrismaClientKnownRequestError) {
     const mapped = prismaErrors.get(error.code)
-    if (mapped) return apiErrorJson(...mapped)
+    if (mapped) return mapped
   }
   console.error(fallbackMessage, error)
-  return apiErrorJson(fallbackMessage, 500, 'INTERNAL_ERROR')
+  return [fallbackMessage, 500, 'INTERNAL_ERROR']
+}
+
+export function apiErrorResponse(error: unknown, fallbackMessage: string) {
+  return apiErrorJson(...describeApiError(error, fallbackMessage))
 }

@@ -71,7 +71,7 @@ it('管理者の製品削除は確認後だけ送信し、失敗時は再操作�
   expect(request).toHaveBeenCalledTimes(2)
   fireEvent.click(button)
   await waitFor(() => expect(button).toBeEnabled())
-  expect(request).toHaveBeenLastCalledWith('/api/products/1', { method: 'DELETE' })
+  expect(request).toHaveBeenLastCalledWith('/api/products/1', { method: 'DELETE', signal: expect.any(AbortSignal) })
   expect(alert).toHaveBeenCalledWith('削除に失敗しました')
   expect(router.push).not.toHaveBeenCalled()
 })
@@ -100,7 +100,7 @@ it('独立車両の詳細と0円を表示し、整備記録も削除すること
   expect(router.push).toHaveBeenCalledWith('/products/new?fromIndependent=2')
   fireEvent.click(screen.getByText('削除'))
   expect(confirm).toHaveBeenCalledWith(expect.stringContaining('整備記録'))
-  expect(request).toHaveBeenLastCalledWith('/api/owned-vehicles/2', { method: 'DELETE' })
+  expect(request).toHaveBeenLastCalledWith('/api/owned-vehicles/2', { method: 'DELETE', signal: expect.any(AbortSignal) })
   await waitFor(() => expect(router.push).toHaveBeenCalledWith('/owned-vehicles'))
 })
 
@@ -117,4 +117,22 @@ it('利用者変更前の遅い応答によるリダイレクトを防ぐ', asyn
   expect(request.mock.calls[0][1].signal.aborted).toBe(true)
   await act(async () => finish(new Response(null, { status: 401 })))
   expect(router.push).not.toHaveBeenCalled()
+})
+
+
+it.each([
+  { notes: '一般の内容', maintenanceNotes: '整備の内容' },
+  { notes: '', maintenanceNotes: '整備の内容' },
+  { notes: '一般の内容', maintenanceNotes: '' }
+])('購入情報と入力済みのメモだけを表示する $notes $maintenanceNotes', async notes => {
+  request.mockResolvedValueOnce(Response.json({
+    ...vehicle, product, ...notes, purchaseCondition: 'USED',
+    purchaseDate: '2026-01-20T12:00:00Z', purchasePriceIncludingTax: null
+  }))
+  await act(async () => { render(<Vehicle params={params('2')} />) })
+  expect(await screen.findByText('中古')).toBeVisible()
+  expect(screen.getByText(new Date('2026-01-20T12:00:00Z').toLocaleDateString('ja-JP'))).toBeVisible()
+  expect(screen.queryByText('¥0')).toBeNull()
+  expect(!!screen.queryByText('一般の内容')).toBe(Boolean(notes.notes))
+  expect(!!screen.queryByText('整備の内容')).toBe(Boolean(notes.maintenanceNotes))
 })

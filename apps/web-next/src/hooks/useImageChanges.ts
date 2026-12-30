@@ -67,8 +67,9 @@ export function useImageChanges({
   }, [entityType, entityId, multiple, maxFiles, currentImages.length, onUploadComplete])
 
   const handleDelete = async (url: string) => {
-    if (!confirm('この画像を削除しますか？')) return
+    if (!confirm('この画像を削除しますか？編集をキャンセルしても元に戻りません。')) return
 
+    setError(null)
     try {
       const query = new URLSearchParams({ entityType, entityId })
       const response = await fetch(`/api/images/${encodeURIComponent(url)}?${query.toString()}`, {
@@ -82,6 +83,8 @@ export function useImageChanges({
       if (onDelete) {
         await onDelete(url)
       }
+      const result = await response.json()
+      if (result.warning) setError(result.warning)
     } catch (err) {
       console.error('Delete error:', err)
       setError(err instanceof Error ? err.message : '削除に失敗しました')

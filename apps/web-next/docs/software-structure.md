@@ -15,7 +15,8 @@ graph TB
     subgraph NextJS["Next.js 15 (Vercel)"]
         Pages[App Router Pages]
         API[API Routes]
-        MW[Middleware / Auth]
+        MW[認証]
+        Features[機能別の公開操作]
     end
 
     subgraph External["外部サービス"]
@@ -29,7 +30,9 @@ graph TB
     Pages --> MW
     API --> MW
     MW --> DB
-    API --> Storage
+    API --> Features
+    Features --> DB
+    Features --> Storage
     MW --> OAuth
 ```
 
@@ -37,50 +40,17 @@ graph TB
 
 ## ディレクトリ構造
 
-```
-src/
-├── app/                    # Next.js App Router
-│   ├── layout.tsx          # ルートレイアウト（Navigation + AuthProvider）
-│   ├── page.tsx            # トップページ（製品一覧へリダイレクト）
-│   ├── products/           # 製品情報 UI
-│   ├── owned-vehicles/     # 保有車両 UI
-│   ├── admin/              # 管理者専用画面
-│   ├── import/             # CSVインポート画面
-│   ├── auth/               # 認証画面
-│   └── api/                # API Routes（バックエンド）
-│       ├── auth/           # NextAuth.js エンドポイント
-│       ├── products/       # 製品 CRUD + タグ + インポート
-│       ├── owned-vehicles/ # 保有車両 CRUD + インポート
-│       ├── tags/           # タグ CRUD
-│       ├── admin/          # 管理者専用 API
-│       ├── images/         # 画像アップロード/取得
-│       └── stats/          # 統計情報
-├── components/             # 共有 React コンポーネント
-│   ├── ui/                 # 汎用 UI パーツ（Input, Select, TextArea）
-│   ├── shared/             # 横断的コンポーネント（VehicleImage, StatusBadge）
-│   ├── admin/              # 管理者専用コンポーネント
-│   └── providers/          # Context プロバイダー（session-provider）
-├── lib/                    # ユーティリティ・インフラ層
-│   ├── prisma.ts           # Prisma クライアントシングルトン
-│   ├── auth.ts             # NextAuth 設定
-│   ├── admin-auth.ts       # 管理者権限チェック
-│   ├── csv-parser.ts       # CSV パース処理
-│   ├── storage/            # 画像ストレージ抽象化
-│   ├── validations/        # Zod バリデーションスキーマ
-│   └── utils/              # 汎用ユーティリティ
-├── hooks/                  # カスタム React フック
-│   ├── useAdmin.ts         # 管理者ステータス取得
-│   └── useViewMode.ts      # 一覧/カード表示切替
-├── constants/              # 定数定義
-│   ├── tags.ts             # タグカテゴリ定数
-│   ├── productTypes.ts     # 製品種別定数
-│   └── vehicle.ts          # 車両ステータス定数
-└── types/
-    ├── domain.ts           # ドメイン型定義（Product, OwnedVehicle, Tag）
-    └── next-auth.d.ts      # NextAuth セッション型拡張
-```
+[実装ルール](../../../docs/rules/architecture.md)に沿って段階的に移行中。パスは `src/` 基準。
 
----
+| 配置 | 責務 |
+|---|---|
+| `app/` | 画面の組み立て、APIのHTTP入出力・認証・検証 |
+| `features/` | 製品、保有車両、整備、タグ、CSV、管理、認証、画像、統計、DB診断 |
+| `shared/` | DB接続、一覧入力の共通スキーマ |
+| `lib/` | 認証設定、画像ストレージ、共通契約、エラー処理、旧入口の互換性 |
+| `components/`、`hooks/` | 共通部品、画面状態・通信。機能固有の処理は順次 features へ移行 |
+
+機能間の呼び出しは公開入口を使う。例として保有車両が製品の `matching` で照合し、`registration` に同じトランザクションを渡す。[ADR-0003](../../../docs/adr/0003-vehicle-product-links.md)参照。
 
 ## データモデル
 
@@ -415,29 +385,10 @@ graph LR
 
 ## データフロー（CSVインポート）
 
-```mermaid
-sequenceDiagram
-    participant User
-    participant ImportPage
-    participant CSVImport
-    participant CSVPreview
-    participant API as /api/products/import
-    participant DB
-
-    User->>ImportPage: CSVファイルアップロード
-    ImportPage->>CSVImport: ファイル渡す
-    CSVImport->>CSVImport: csv-parser でパース
-    CSVImport->>CSVPreview: プレビューデータ表示
-    User->>CSVImport: インポート実行
-    CSVImport->>API: POST（パース済みデータ）
-    API->>DB: 製品を upsert（メーカー+品番で一意）
-    API->>DB: 製品が存在しない場合は IndependentVehicle として登録
-    DB-->>API: 結果（作成数・更新数・独立車両数）
-    API-->>CSVImport: レスポンス
-    CSVImport-->>User: 結果表示
-```
-
----
+1. 画面がCSVファイルを multipart で送信。保有車両は10行ずつ分割する。
+2. `features/csv-import` が認証・解析し、解析エラー時は登録前に行番号を返す。
+3. 製品は製品単位で登録し、重複はエラーにする。保有車両は照合後、通常登録と同じ操作で保存する。
+4. コミット済みの件数と行エラーを返す。詳細は[現行仕様](specification.md)参照。
 
 ## 技術スタック
 

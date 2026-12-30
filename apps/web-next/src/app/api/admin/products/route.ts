@@ -1,20 +1,17 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { AuthorizationError, requireAdmin } from '@/lib/admin-auth'
-import { z } from 'zod'
+import { productIdsSchema } from '@/features/admin/deletion-contracts'
 import { apiErrorResponse } from '@/lib/server/api-errors'
-import { deleteProductsByIds } from '@/lib/server/data-management'
+import { requireAdminDeletions } from '@/features/admin/server'
 
 export async function DELETE(request: NextRequest) {
   try {
-    // 管理者権限チェック
-    await requireAdmin()
-
-    const parsed = z.object({ productIds: z.array(z.number().int().positive()).min(1).max(1000).refine(ids => new Set(ids).size === ids.length) }).strict().safeParse(await request.json())
+    const { deleteProductsByIds } = await requireAdminDeletions()
+    const parsed = productIdsSchema.safeParse(await request.json())
     if (!parsed.success) return apiErrorResponse(parsed.error, '削除する製品IDを確認してください')
     const { productIds } = parsed.data
     const result = await deleteProductsByIds(productIds)
 
-    console.log(`Admin deleted ${result.deletedCount} products:`, productIds)
+    console.log(`Admin deleted ${result.deletedCount} products, requested IDs:`, productIds)
 
     return NextResponse.json({
       success: true,
@@ -23,7 +20,6 @@ export async function DELETE(request: NextRequest) {
     })
 
   } catch (error) {
-    if (error instanceof AuthorizationError) return apiErrorResponse(error, '管理者権限が必要です')
     return apiErrorResponse(error, '製品を一括削除できませんでした')
   }
 }
