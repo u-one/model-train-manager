@@ -23,3 +23,22 @@ it('切替前の統計と遅れて届いた応答を表示しない', async () =
   rerender('')
   expect(result.current.userStats).toBeUndefined()
 })
+
+it('認証中は公開統計だけ取得し、通信失敗後も読み込み中のままにしない', async () => {
+  const request = vi.fn().mockResolvedValueOnce(new Response(null, { status: 503 }))
+    .mockRejectedValueOnce(new Error('offline'))
+  vi.stubGlobal('fetch', request)
+  const log = vi.spyOn(console, 'error').mockImplementation(() => {})
+  try {
+    const { result, rerender } = renderHook(pending => useHomeStats('A', pending), { initialProps: true })
+    await waitFor(() => expect(result.current.publicStats).toBeNull())
+    expect(request).toHaveBeenCalledTimes(1)
+    expect(result.current.loading).toBe(true)
+    rerender(false)
+    await waitFor(() => expect(result.current.loading).toBe(false))
+    expect(result.current.userStats).toBeNull()
+    expect(result.current.recentVehicles).toEqual([])
+  } finally {
+    log.mockRestore()
+  }
+})

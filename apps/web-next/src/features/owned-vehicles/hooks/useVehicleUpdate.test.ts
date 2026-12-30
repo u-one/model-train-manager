@@ -25,3 +25,25 @@ it.each([200, 500])('編集画面を離れた後の応答 %i で移動・通知�
   expect(push).not.toHaveBeenCalled()
   expect(alert).not.toHaveBeenCalled()
 })
+
+it('更新エラーを通知し、再送が成功したときだけ詳細に戻る', async () => {
+  const request = vi.fn().mockRejectedValueOnce(new Error('offline'))
+    .mockResolvedValueOnce(Response.json({ error: '製品がありません' }, { status: 404 }))
+    .mockResolvedValueOnce(Response.json({ id: 1 }))
+  vi.stubGlobal('fetch', request)
+  vi.stubGlobal('alert', vi.fn())
+  const log = vi.spyOn(console, 'error').mockImplementation(() => {})
+  try {
+    const { result } = renderHook(() => useVehicleUpdate('1', []))
+    const data = { ...defaultOwnedVehicleValues, productId: 1 }
+    await result.current(data)
+    expect(alert).toHaveBeenCalledWith('保有車両の更新に失敗しました')
+    await result.current(data)
+    expect(alert).toHaveBeenLastCalledWith('製品がありません')
+    expect(push).not.toHaveBeenCalled()
+    await result.current(data)
+    expect(push).toHaveBeenCalledExactlyOnceWith('/owned-vehicles/1')
+  } finally {
+    log.mockRestore()
+  }
+})
