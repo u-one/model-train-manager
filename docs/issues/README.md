@@ -44,4 +44,4 @@ GitHubとは自動同期しない。個別ファイルに経過を残し、検�
 | [R21](R21.md) | CSV解析と取込の再検証 | レビュー待ち（[PR #13](https://github.com/u-one/model-train-manager/pull/13)） | 2026-12-29 | 2026-12-30 |
 | [R22](R22.md) | 一覧・詳細・画像の状態管理 | レビュー待ち（[PR #13](https://github.com/u-one/model-train-manager/pull/13)） | 2026-12-29 | 2026-12-30 |
 | [R23](R23.md) | 残課題の判定と総合検証 | レビュー待ち（[PR #13](https://github.com/u-one/model-train-manager/pull/13)） | 2026-12-29 | 2026-12-30 |
-| [R24](R24.md) | R16〜R23のレビュー・回帰検証と残存警告 | レビュー待ち（[PR #13](https://github.com/u-one/model-train-manager/pull/13)） | 2026-12-30 | 2026-12-30 |
+| [R24](R24.md) | R16〜R23のレビュー・回帰検証と残存警告 | レビュー待ち・テスト追加済み（[PR #13](https://github.com/u-one/model-train-manager/pull/13)） | 2026-12-30 | 2026-12-30 |

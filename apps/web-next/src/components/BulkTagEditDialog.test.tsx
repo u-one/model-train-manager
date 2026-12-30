@@ -51,3 +51,36 @@ it.each([['追加', 'add'], ['削除', 'remove'], ['上書き', 'replace']])('%s
   expect(request).toHaveBeenCalledTimes(3)
   expect(JSON.parse(request.mock.calls[2][1].body)).toEqual({ productIds: [2], mode, tagIds: [7] })
 })
+
+it('カテゴリを閉じても選択を保持し、確認を取り消した場合には送信しない', async () => {
+  const { dialog, request, onClose } = setup()
+  render(dialog)
+  fireEvent.click(await screen.findByRole('checkbox'))
+  const category = screen.getByText('車種')
+  fireEvent.click(category)
+  expect(screen.queryByRole('checkbox')).toBeNull()
+  fireEvent.click(category)
+  expect(screen.getByRole('checkbox')).toBeChecked()
+  vi.mocked(confirm).mockReturnValueOnce(false)
+  fireEvent.click(screen.getByText('1件に適用'))
+  expect(request).toHaveBeenCalledTimes(1)
+  expect(onClose).not.toHaveBeenCalled()
+})
+
+it('通信切断を通知し、同じ選択で再送できる', async () => {
+  const { dialog, request, onComplete } = setup()
+  render(dialog)
+  fireEvent.click(await screen.findByRole('checkbox'))
+  const error = vi.spyOn(console, 'error').mockImplementation(() => {})
+  try {
+    request.mockRejectedValueOnce(new Error('offline'))
+    fireEvent.click(screen.getByText('1件に適用'))
+    await waitFor(() => expect(alert).toHaveBeenCalledWith('タグ更新中にエラーが発生しました'))
+    expect(screen.getByRole('checkbox')).toBeChecked()
+    request.mockResolvedValueOnce(Response.json({ updatedCount: 1 }))
+    fireEvent.click(screen.getByText('1件に適用'))
+    await waitFor(() => expect(onComplete).toHaveBeenCalledOnce())
+  } finally {
+    error.mockRestore()
+  }
+})

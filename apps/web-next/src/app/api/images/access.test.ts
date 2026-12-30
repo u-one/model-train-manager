@@ -52,3 +52,29 @@ it('旧URLの本人所有を確認後、デコードしたURLを一度だけ削�
   expect((await DELETE(new NextRequest(endpoint), { params })).status).toBe(200)
   expect(mocks.delete).toHaveBeenCalledExactlyOnceWith(url)
 })
+
+it.each([
+  [{ session: null }, 401],
+  [{ session: { user: { email: 'a@example.test' } }, user: null }, 404]
+] as const)('認証情報が不足する場合は旧URLの検索前に拒否する %j', async (auth, status) => {
+  mocks.auth.mockResolvedValue(auth)
+  expect((await DELETE(new NextRequest(endpoint), { params })).status).toBe(status)
+  expect(mocks.products).not.toHaveBeenCalled()
+  expect(mocks.vehicles).not.toHaveBeenCalled()
+  expect(mocks.delete).not.toHaveBeenCalled()
+})
+
+it('どの製品・車両にも登録されていない旧URLは削除しない', async () => {
+  mocks.products.mockResolvedValue([])
+  mocks.vehicles.mockResolvedValue([])
+  expect((await DELETE(new NextRequest(endpoint), { params })).status).toBe(404)
+  expect(mocks.delete).not.toHaveBeenCalled()
+})
+
+it('製品に登録された旧URLは管理者が削除できる', async () => {
+  mocks.products.mockResolvedValue([{ id: 3 }])
+  mocks.vehicles.mockResolvedValue([])
+  mocks.find.mockResolvedValue({ createdByUserId: 2, imageUrls: [url] })
+  expect((await DELETE(new NextRequest(endpoint), { params })).status).toBe(200)
+  expect(mocks.delete).toHaveBeenCalledExactlyOnceWith(url)
+})
