@@ -52,3 +52,37 @@ jobs:
           # or https://docs.claude.com/en/docs/claude-code/sdk#command-line for available options
           claude_args: '--allowed-tools "Bash(gh issue view:*),Bash(gh search:*),Bash(gh issue list:*),Bash(gh pr comment:*),Bash(gh pr diff:*),Bash(gh pr view:*),Bash(gh pr list:*)"'
 
+      - name: Diagnose Claude failure without printing the transcript
+        if: failure() && steps.claude-review.outcome == 'failure'
+        run: |
+          python3 - <<'PY'
+          import json, os, re
+          from pathlib import Path
+
+          path = Path(os.environ["RUNNER_TEMP"]) / "claude-execution-output.json"
+          if not path.is_file():
+              print("No Claude execution output available")
+              raise SystemExit
+
+          events = json.loads(path.read_text())
+          for event in events:
+              if event.get("is_error") or event.get("error"):
+                  detail = json.dumps([event.get(k) for k in ("error", "result", "errors", "message")]).lower()
+                  matched = False
+                  for label, pattern in [
+                      ("expired token", r"expired|expiration"),
+                      ("authentication", r"401|authentication|invalid token|not logged in"),
+                      ("permission", r"403|forbidden|permission_error"),
+                      ("usage limit", r"429|rate.limit|usage.limit|hit your limit|resets"),
+                      ("billing", r"credit|billing|subscription"),
+                      ("model unavailable", r"404|not_found_error|model.*not available"),
+                      ("service unavailable", r"overloaded|529|503"),
+                      ("invalid request", r"400|invalid_request_error"),
+                  ]:
+                      if re.search(pattern, detail):
+                          matched = True
+                          print("Claude error matches:", label)
+                  if not matched:
+                      print("Unclassified Claude error")
+          PY
+
