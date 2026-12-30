@@ -1,5 +1,5 @@
 import { NextRequest } from 'next/server'
-import { addMaintenanceRecord } from '@/lib/server/maintenance'
+import { addMaintenanceRecord } from '@/features/maintenance/server'
 import { getAuthContext } from '@/lib/server/auth'
 import { maintenanceRecordInputSchema } from '@/lib/contracts/maintenance-record'
 import { apiErrorJson, apiErrorResponse } from '@/lib/server/api-errors'

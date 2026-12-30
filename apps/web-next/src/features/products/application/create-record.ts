@@ -1,5 +1,6 @@
 import type { Prisma } from '@prisma/client'
-import { productInputToCreateData, type ProductInput } from '@/lib/contracts/product'
+import type { ProductInput } from '@/lib/contracts/product'
+import { insertProduct } from '../infrastructure/records'
 import { synchronizeSetMembership } from './set-membership'
 
 export async function createProductRecord(
@@ -7,25 +8,7 @@ export async function createProductRecord(
   input: ProductInput,
   userId: number
 ) {
-  const product = await tx.product.create({
-    data: {
-      ...productInputToCreateData(input),
-      createdByUserId: userId,
-      realVehicles: { create: input.realVehicles ?? [] },
-      ...(input.tagIds ? { productTags: { create: tagWrites(input.tagIds) } } : {})
-    },
-    include: productResponseInclude
-  })
+  const product = await insertProduct(tx, input, userId)
   await synchronizeSetMembership(tx, product.id, input)
   return product
-}
-
-export const productResponseInclude = {
-  realVehicles: true,
-  productTags: { include: { tag: true } },
-  _count: { select: { ownedVehicles: true } }
-} as const
-
-export function tagWrites(tagIds: number[]) {
-  return tagIds.map(tagId => ({ tag: { connect: { id: tagId } } }))
 }

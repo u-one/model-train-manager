@@ -1,6 +1,7 @@
 'use client'
 
 import { use } from 'react'
+import { loadProductDetail } from '@/features/products/ui'
 import { useRouter } from 'next/navigation'
 import { useSession } from 'next-auth/react'
 import ProductCard from '@/components/ProductCard'
@@ -16,23 +17,13 @@ import type { ProductApiOutput, ProductDetailApiOutput } from '@/lib/contracts/a
 
 type Product = ProductDetailApiOutput
 
-async function loadProduct(response: Response, signal: AbortSignal) {
-  const product: Product = await response.json()
-  const isSet = product.type === PRODUCT_TYPE_SET
-  const relation = isSet ? 'set-components' : 'parent-sets'
-  const result = await fetch(`/api/products/${product.id}/${relation}`, { signal })
-  const data = result.ok ? await result.json() : {}
-  const related: ProductApiOutput[] = (isSet ? data.components : data.parentSets) ?? []
-  return { product, related }
-}
-
 export default function ProductDetailPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = use(params)
   const { data: session, status } = useSession()
   const path = '/products/' + id
   if (status === 'loading') return <DetailLoading />
   return (
-    <Detail key={`${path}:${session?.user.id ?? status}`} path={path} list="/products" load={loadProduct}>
+    <Detail key={`${path}:${session?.user.id ?? status}`} path={path} list="/products" load={loadProductDetail}>
       {({ product, related }) => (
         <>
           <ProductHeader product={product} />

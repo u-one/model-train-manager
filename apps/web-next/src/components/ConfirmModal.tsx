@@ -15,6 +15,24 @@ interface ConfirmModalProps {
   variant?: 'danger' | 'warning' | 'info'
 }
 
+const variantStyles = {
+  danger: {
+    title: 'text-red-600',
+    button: 'bg-red-600 hover:bg-red-700',
+    focusRing: 'focus:ring-red-500 focus:border-red-500'
+  },
+  warning: {
+    title: 'text-orange-600',
+    button: 'bg-orange-600 hover:bg-orange-700',
+    focusRing: 'focus:ring-orange-500 focus:border-orange-500'
+  },
+  info: {
+    title: 'text-blue-600',
+    button: 'bg-blue-600 hover:bg-blue-700',
+    focusRing: 'focus:ring-blue-500 focus:border-blue-500'
+  }
+}
+
 export default function ConfirmModal({
   isOpen,
   title,
@@ -44,24 +62,6 @@ export default function ConfirmModal({
   const handleCancel = () => {
     setInputText('')
     onCancel()
-  }
-
-  const variantStyles = {
-    danger: {
-      title: 'text-red-600',
-      button: 'bg-red-600 hover:bg-red-700',
-      focusRing: 'focus:ring-red-500 focus:border-red-500'
-    },
-    warning: {
-      title: 'text-orange-600',
-      button: 'bg-orange-600 hover:bg-orange-700',
-      focusRing: 'focus:ring-orange-500 focus:border-orange-500'
-    },
-    info: {
-      title: 'text-blue-600',
-      button: 'bg-blue-600 hover:bg-blue-700',
-      focusRing: 'focus:ring-blue-500 focus:border-blue-500'
-    }
   }
 
   const styles = variantStyles[variant]

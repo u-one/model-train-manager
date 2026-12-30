@@ -1,82 +1,18 @@
 'use client'
 
-import { Suspense, useEffect, useState } from 'react'
+import { Suspense } from 'react'
 import { useRouter, useSearchParams } from 'next/navigation'
-import { useForm } from 'react-hook-form'
-import { zodResolver } from '@hookform/resolvers/zod'
+import { useSession } from 'next-auth/react'
+import { DetailLoading } from '@/components/shared/Detail'
 import ProductFormFields from '@/components/products/ProductFormFields'
-import { defaultProductValues, productFormSchema, type ProductFormData } from '@/lib/validations/product'
-import { productFormToApiInput } from '@/lib/forms/product'
-import { getApiErrorMessage } from '@/lib/forms/api-error'
-import { PRODUCT_TYPE_VALUES } from '@/constants/productTypes'
+import { useNewProductForm } from '@/features/products/ui'
 
-function NewProductForm() {
+function NewProductForm({ search }: { search: ReturnType<typeof useSearchParams> }) {
   const router = useRouter()
-  const searchParams = useSearchParams()
-  const [isSubmitting, setIsSubmitting] = useState(false)
-  const [fromIndependentId, setFromIndependentId] = useState<number | null>(null)
-  const [parentSetProductId, setParentSetProductId] = useState<number | null>(null)
-  const [autoLink, setAutoLink] = useState(true)
-  const [selectedTags, setSelectedTags] = useState<number[]>([])
-  const [imageUrls, setImageUrls] = useState<string[]>([])
-  const form = useForm<ProductFormData>({ resolver: zodResolver(productFormSchema), defaultValues: defaultProductValues })
-  const { setValue } = form
-
-  useEffect(() => {
-    const type = searchParams.get('type')
-    const parentCode = searchParams.get('parentCode')
-    const parentSetId = Number(searchParams.get('parentSetId'))
-    const brand = searchParams.get('brand')
-    const independentId = Number(searchParams.get('fromIndependent'))
-    const productType = PRODUCT_TYPE_VALUES.find(value => value === type)
-    if (productType) setValue('type', productType)
-    if (parentCode) setValue('parentCode', parentCode)
-    if (brand) setValue('brand', brand)
-    if (Number.isInteger(parentSetId) && parentSetId > 0) setParentSetProductId(parentSetId)
-
-    if (Number.isInteger(independentId) && independentId > 0) {
-      setFromIndependentId(independentId)
-      void fetch(`/api/owned-vehicles/${independentId}`)
-        .then(async response => response.ok ? response.json() : null)
-        .then(vehicle => {
-          if (!vehicle?.independentVehicle) return
-          const source = vehicle.independentVehicle
-          if (source.brand) setValue('brand', source.brand)
-          if (source.productCode) setValue('productCode', source.productCode)
-          if (source.name) setValue('name', source.name)
-          if (source.description) setValue('description', source.description)
-        })
-        .catch(error => console.error('Failed to fetch independent vehicle:', error))
-    }
-  }, [searchParams, setValue])
-
-  const onSubmit = async (data: ProductFormData) => {
-    setIsSubmitting(true)
-    try {
-      const body = productFormToApiInput(data, {
-        imageUrls,
-        tagIds: selectedTags,
-        linkOwnedVehicleId: fromIndependentId && autoLink ? fromIndependentId : undefined,
-        setProductIds: parentSetProductId ? [parentSetProductId] : undefined
-      })
-      const response = await fetch('/api/products', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(body)
-      })
-      if (!response.ok) {
-        alert(await getApiErrorMessage(response, '製品の作成に失敗しました'))
-        return
-      }
-      const product = await response.json()
-      router.push(fromIndependentId && autoLink ? `/owned-vehicles/${fromIndependentId}` : `/products/${product.id}`)
-    } catch (error) {
-      console.error('Product create failed:', error)
-      alert('製品の作成に失敗しました')
-    } finally {
-      setIsSubmitting(false)
-    }
-  }
+  const {
+    form, onSubmit, isSubmitting, selectedTags, setSelectedTags,
+    imageUrls, setImageUrls, fromIndependentId, autoLink, setAutoLink
+  } = useNewProductForm(search)
 
   return (
     <div className="container mx-auto px-4 py-8">
@@ -120,6 +56,13 @@ function NewProductForm() {
   )
 }
 
+function ProductFormBySource() {
+  const search = useSearchParams()
+  const { data: session, status } = useSession()
+  if (status === 'loading') return <DetailLoading />
+  return <NewProductForm key={`${session?.user.id ?? session?.user.email ?? status}:${search.toString()}`} search={search} />
+}
+
 export default function NewProductPage() {
-  return <Suspense fallback={<div className="container mx-auto px-4 py-8">読み込み中...</div>}><NewProductForm /></Suspense>
+  return <Suspense fallback={<div className="container mx-auto px-4 py-8">読み込み中...</div>}><ProductFormBySource /></Suspense>
 }

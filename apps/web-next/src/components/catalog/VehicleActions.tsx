@@ -1,91 +1,22 @@
 import { MAX_CONVERSION_COUNT } from '@/constants/conversion'
-import { useState } from 'react'
+import type { useVehicleActions } from '@/features/owned-vehicles/ui'
 import ConfirmModal from '@/components/ConfirmModal'
+
+type Actions = ReturnType<typeof useVehicleActions>
 
 interface Props {
   canConvert: boolean
   hasVehicles: boolean
-  selectMode: boolean
-  setSelectMode: (value: boolean) => void
-  selectedIds: Set<number>
-  setSelectedIds: (value: Set<number>) => void
-  refresh: () => void
+  actions: Actions
 }
 
-export default function VehicleActions({
-  canConvert, hasVehicles, selectMode, setSelectMode, selectedIds, setSelectedIds, refresh
-}: Props) {
-  const [showDeleteAllModal, setShowDeleteAllModal] = useState(false)
-  const [isDeleting, setIsDeleting] = useState(false)
-  const [showConvertModal, setShowConvertModal] = useState(false)
-  const [isConverting, setIsConverting] = useState(false)
-  const handleConvert = async () => {
-    setIsConverting(true)
-    try {
-      const response = await fetch('/api/owned-vehicles/convert-to-products', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ ownedVehicleIds: Array.from(selectedIds) }),
-      })
-      const data = await response.json()
-      if (!response.ok) {
-        alert(`変換に失敗しました: ${data.error}`)
-        return
-      }
-      const r = data.results
-      const lines = [
-        `${r.convertedVehicleCount}両を製品に紐付けました(製品を新規作成: ${r.createdProductCount}件、既存製品に紐付け: ${r.linkedExistingProductCount}件)`,
-        ...(r.skipped.length > 0
-          ? [`スキップ ${r.skipped.length}両:`, ...r.skipped.map((s: { ownedVehicleId: number; reason: string }) => `  ID ${s.ownedVehicleId}: ${s.reason}`)]
-          : []),
-      ]
-      alert(lines.join('\n'))
-      setShowConvertModal(false)
-      exitSelectMode()
-      refresh()
-    } catch (error) {
-      console.error('Convert error:', error)
-      alert('変換中にエラーが発生しました')
-    } finally {
-      setIsConverting(false)
-    }
-  }
-
-  const exitSelectMode = () => {
-    setSelectMode(false)
-    setSelectedIds(new Set())
-  }
-
-  const handleDeleteAll = async () => {
-    setIsDeleting(true)
-    try {
-      const response = await fetch('/api/owned-vehicles/delete-all', {
-        method: 'DELETE',
-      })
-
-      if (response.ok) {
-        const data = await response.json()
-        alert(`${data.deletedCount}両の保有車両と${data.deletedMaintenanceRecords}件の整備記録を削除しました`)
-        exitSelectMode()
-        setShowDeleteAllModal(false)
-        refresh()
-      } else {
-        const error = await response.json()
-        alert(`削除に失敗しました: ${error.error}`)
-      }
-    } catch (error) {
-      console.error('Delete all error:', error)
-      alert('削除中にエラーが発生しました')
-    } finally {
-      setIsDeleting(false)
-    }
-  }
-
+export default function VehicleActions({ canConvert, hasVehicles, actions }: Props) {
+  const { selectMode, startSelection, exitSelectMode, selectedIds, setOperation } = actions
   return (
     <>
       {!selectMode && canConvert && (
         <button
-          onClick={() => setSelectMode(true)}
+          onClick={startSelection}
           className="bg-purple-600 text-white px-3 py-2 rounded text-sm hover:bg-purple-700 whitespace-nowrap"
         >
           独立車両を製品に変換
@@ -94,7 +25,7 @@ export default function VehicleActions({
       {selectMode && (
         <>
           <button
-            onClick={() => setShowConvertModal(true)}
+            onClick={() => setOperation('変換')}
             disabled={selectedIds.size === 0}
             className="bg-purple-600 text-white px-3 py-2 rounded text-sm hover:bg-purple-700 whitespace-nowrap disabled:opacity-50 disabled:cursor-not-allowed"
           >
@@ -110,14 +41,23 @@ export default function VehicleActions({
       )}
       {hasVehicles && (
         <button
-          onClick={() => setShowDeleteAllModal(true)}
+          onClick={() => setOperation('削除')}
           className="bg-red-600 text-white px-3 py-2 rounded text-sm hover:bg-red-700 whitespace-nowrap"
         >
           全削除
         </button>
       )}
-      {/* 独立車両の一括製品変換モーダル */}
-      {showConvertModal && <ConfirmModal
+      <ActionDialog actions={actions} />
+    </>
+  )
+}
+
+function ActionDialog({ actions }: { actions: Actions }) {
+  const { operation, setOperation, selectedIds, confirm, processing } = actions
+  const cancel = () => setOperation(null)
+  return (
+    <>
+      {operation === '変換' && <ConfirmModal
         isOpen
         title="独立車両を製品に変換"
         message={
@@ -131,16 +71,16 @@ export default function VehicleActions({
           </>
         }
         confirmText="変換"
-        onConfirm={handleConvert}
-        onCancel={() => setShowConvertModal(false)}
+        onConfirm={confirm}
+        onCancel={cancel}
         confirmButtonText="変換実行"
-        isProcessing={isConverting}
+        isProcessing={processing}
         processingText="変換中..."
         variant="info"
       />}
 
       {/* 全削除確認モーダル */}
-      {showDeleteAllModal && <ConfirmModal
+      {operation === '削除' && <ConfirmModal
         isOpen
         title="全ての保有車両を削除"
         message={
@@ -154,10 +94,10 @@ export default function VehicleActions({
           </>
         }
         confirmText="全削除"
-        onConfirm={handleDeleteAll}
-        onCancel={() => setShowDeleteAllModal(false)}
+        onConfirm={confirm}
+        onCancel={cancel}
         confirmButtonText="削除実行"
-        isProcessing={isDeleting}
+        isProcessing={processing}
         processingText="削除中..."
         variant="danger"
       />}

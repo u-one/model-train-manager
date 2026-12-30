@@ -12,7 +12,7 @@ vi.mock('@/lib/prisma', () => ({
     $transaction: mocks.transaction
   }
 }))
-vi.mock('@/lib/server/owned-vehicles', () => ({ createOwnedVehicleInTransaction: mocks.create }))
+vi.mock('@/features/owned-vehicles/server', () => ({ createOwnedVehicleInTransaction: mocks.create }))
 vi.mock('@/lib/server/auth', () => ({
   getAuthContext: async () => ({ session: { user: { email: 'owner@example.org' } }, user: { id: 7 } })
 }))

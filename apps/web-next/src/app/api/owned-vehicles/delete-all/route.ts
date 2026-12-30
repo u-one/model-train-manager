@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server'
 import { getAuthContext } from '@/lib/server/auth'
-import { deleteOwnedVehiclesForUser } from '@/lib/server/data-management'
+import { deleteOwnedVehiclesForUser } from '@/features/owned-vehicles/delete-all'
 import { apiErrorJson, apiErrorResponse } from '@/lib/server/api-errors'
 
 export async function DELETE() {

@@ -1,10 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { getStorage } from '@/lib/storage'
-import { resolveLegacyImage } from '@/lib/server/legacy-image'
-import {
-  authorizeImageEntity,
-  imageUrlBelongsToEntity
-} from '@/lib/server/image-auth'
+import { deleteImage } from '@/features/images/server'
 import { apiErrorJson, apiErrorResponse } from '@/lib/server/api-errors'
 
 interface RouteParams {
@@ -28,26 +23,7 @@ export async function DELETE(request: NextRequest, { params }: RouteParams) {
 
     const entityType = request.nextUrl.searchParams.get('entityType')
     const entityId = request.nextUrl.searchParams.get('entityId')
-    let imageToDelete: string | undefined
-
-    if (entityType && entityId) {
-      const access = await authorizeImageEntity(entityType, entityId)
-      if (!access.ok) {
-        return apiErrorJson(access.error, access.status, access.code)
-      }
-      imageToDelete = [...candidates].find(candidate => imageUrlBelongsToEntity(candidate, access))
-    } else {
-      imageToDelete = await resolveLegacyImage(candidates)
-    }
-
-    if (!imageToDelete) {
-      return apiErrorJson('画像が対象データに登録されていません', 404, 'NOT_FOUND')
-    }
-
-    // ストレージから削除
-    const storage = getStorage()
-    await storage.delete(imageToDelete)
-
+    await deleteImage(candidates, entityType, entityId)
     return NextResponse.json({
       message: 'Image deleted successfully'
     })

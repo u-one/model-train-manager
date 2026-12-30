@@ -26,15 +26,64 @@ beforeEach(() => {
   mocks.find.mockResolvedValue({ userId: 2, imageUrls: [url] })
 })
 
-it('管理者も他人の保有画像をアップロード・削除できない', async () => {
+function uploadRequest(file?: File, entityType = 'owned-vehicle') {
   const body = new FormData()
-  body.set('file', new File(['test'], 'test.png', { type: 'image/png' }))
-  body.set('entityType', 'owned-vehicle')
+  if (file) body.set('file', file)
+  body.set('entityType', entityType)
   body.set('entityId', '4')
-  expect((await POST(new NextRequest(endpoint, { method: 'POST', body }))).status).toBe(403)
+  return new NextRequest(endpoint, { method: 'POST', body })
+}
+
+const maxSize = 5 * 1024 * 1024
+
+it('本人の5MBの画像を車両のフォルダに保存し、URL・キー・サイズを返す', async () => {
+  mocks.find.mockResolvedValue({ userId: 1, imageUrls: [] })
+  const output = { url, key: 'owned-vehicles/4/test.png', size: maxSize }
+  mocks.upload.mockResolvedValue({ ...output, uploadedAt: new Date() })
+  const file = new File([new Uint8Array(maxSize)], 'my test.png', { type: 'image/png' })
+  const response = await POST(uploadRequest(file))
+  expect(response.status).toBe(200)
+  expect(await response.json()).toEqual(output)
+  expect(mocks.upload).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
+    size: maxSize, type: 'image/png'
+  }), {
+    pathname: expect.stringMatching(/^owned-vehicles\/4\/\d+-my_test\.png$/),
+    access: 'public', contentType: 'image/png', cacheControlMaxAge: 31536000, addRandomSuffix: true
+  })
+})
+
+it.each([
+  ['ファイルなし', undefined],
+  ['対象外の形式', new File(['test'], 'test.txt', { type: 'text/plain' })],
+  ['5MB超過', new File([new Uint8Array(maxSize + 1)], 'test.jpg', { type: 'image/jpeg' })]
+] as const)('製品画像の入力不備は保存前に拒否する (%s)', async (_, file) => {
+  mocks.find.mockResolvedValue({ createdByUserId: 1, imageUrls: [] })
+  const response = await POST(uploadRequest(file, 'product'))
+  expect(response.status).toBe(400)
+  expect(await response.json()).toMatchObject({ code: 'VALIDATION_ERROR' })
+  expect(mocks.upload).not.toHaveBeenCalled()
+})
+
+it('管理者も他人の保有画像をアップロード・削除できない', async () => {
+  const file = new File(['test'], 'test.png', { type: 'image/png' })
+  expect((await POST(uploadRequest(file))).status).toBe(403)
   expect((await DELETE(new NextRequest(endpoint + '?entityType=owned-vehicle&entityId=4'), { params })).status).toBe(403)
   expect(mocks.upload).not.toHaveBeenCalled()
   expect(mocks.delete).not.toHaveBeenCalled()
+})
+
+it('本人の保有車両IDを指定した削除では旧URL検索をせず、対象外のパスを拒否する', async () => {
+  mocks.find.mockResolvedValue({ userId: 1, imageUrls: [] })
+  const request = new NextRequest(endpoint + '?entityType=owned-vehicle&entityId=4')
+  const other = Promise.resolve({ key: encodeURIComponent('/uploads/owned-vehicles/42/test.png') })
+  expect((await DELETE(request, { params: other })).status).toBe(404)
+  expect(mocks.delete).not.toHaveBeenCalled()
+  const response = await DELETE(request, { params })
+  expect(response.status).toBe(200)
+  expect(await response.json()).toEqual({ message: 'Image deleted successfully' })
+  expect(mocks.delete).toHaveBeenCalledExactlyOnceWith(url)
+  expect(mocks.products).not.toHaveBeenCalled()
+  expect(mocks.vehicles).not.toHaveBeenCalled()
 })
 
 it('旧URLを共有する車両の一つでも権限外なら削除しない', async () => {

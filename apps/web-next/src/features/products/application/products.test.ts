@@ -1,5 +1,6 @@
 import { beforeEach, expect, it, vi } from 'vitest'
-import { createImportedProduct, createProduct, linkProductToOwnedVehicle, updateProduct } from './products'
+import { createImportedProduct, createProduct, updateProduct } from './products'
+import { createLinkedProduct, linkProductToOwnedVehicle } from '@/features/owned-vehicles/links'
 
 const tx = vi.hoisted(() => ({
   product: { create: vi.fn(), update: vi.fn(), findUnique: vi.fn(), findMany: vi.fn() },
@@ -37,7 +38,7 @@ it('製品登録者・実車・タグを保存し、車両指定なしなら紐�
 
 it.each(['新規', '既存'])('%s製品の紐付けは、本人の車両だけを検索・更新して独立情報を解除する', async mode => {
   if (mode === '新規') {
-    expect(await createProduct({ ...input, linkOwnedVehicleId: 11 }, 3)).toEqual(product)
+    expect(await createLinkedProduct(input, 11, 3)).toEqual(product)
   } else {
     expect(await linkProductToOwnedVehicle(42, 11, 3)).toEqual({ id: 11, productId: 42 })
     expect(tx.product.findUnique).toHaveBeenCalledWith({ where: { id: 42 }, select: { id: true } })
@@ -53,7 +54,7 @@ it.each(['登録時に他人の車両', '既存製品で他人の車両', '製�
   if (reason === '製品なし') tx.product.findUnique.mockResolvedValue(null)
   else tx.ownedVehicle.findFirst.mockResolvedValue(null)
   const result = reason === '登録時に他人の車両'
-    ? createProduct({ ...input, linkOwnedVehicleId: 11 }, 3)
+    ? createLinkedProduct(input, 11, 3)
     : linkProductToOwnedVehicle(42, 11, 3)
   await expect(result).rejects.toMatchObject({ status: 404, code: 'NOT_FOUND' })
   expect(tx.independentVehicle.deleteMany).not.toHaveBeenCalled()

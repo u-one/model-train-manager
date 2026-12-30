@@ -1,5 +1,6 @@
 'use client'
 
+import Image from 'next/image'
 import { useState } from 'react'
 import { X, ChevronLeft, ChevronRight } from 'lucide-react'
 
@@ -17,139 +18,79 @@ export default function ImageGallery({
   editable = false,
   onDelete
 }: ImageGalleryProps) {
-  const [selectedIndex, setSelectedIndex] = useState<number | null>(null)
+  const [selected, setSelected] = useState<string | null>(null)
+  if (!images.length) return null
+  const index = selected === null ? -1 : images.indexOf(selected)
 
-  if (images.length === 0) {
-    return null
-  }
-
-  const handleImageClick = (index: number) => {
-    setSelectedIndex(index)
-  }
-
-  const handleClose = () => {
-    setSelectedIndex(null)
-  }
-
-  const handlePrevious = () => {
-    if (selectedIndex === null) return
-    setSelectedIndex((selectedIndex - 1 + images.length) % images.length)
-  }
-
-  const handleNext = () => {
-    if (selectedIndex === null) return
-    setSelectedIndex((selectedIndex + 1) % images.length)
-  }
-
-  const handleDelete = async (url: string) => {
+  function remove(url: string) {
     if (!confirm('この画像を削除しますか？')) return
-    if (onDelete) {
-      onDelete(url)
-    }
-    if (selectedIndex !== null) {
-      setSelectedIndex(null)
-    }
-  }
-
-  const handleKeyDown = (e: React.KeyboardEvent) => {
-    if (selectedIndex === null) return
-
-    if (e.key === 'Escape') {
-      handleClose()
-    } else if (e.key === 'ArrowLeft') {
-      handlePrevious()
-    } else if (e.key === 'ArrowRight') {
-      handleNext()
-    }
+    onDelete?.(url)
+    setSelected(null)
   }
 
   return (
     <>
-      {/* 画像グリッド */}
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-        {images.map((url, index) => (
-          <div key={url} className="relative group cursor-pointer">
-            <img
-              src={url}
-              alt={`画像 ${index + 1}`}
-              className="w-full h-64 object-contain bg-gray-100 rounded-lg hover:opacity-90 transition-opacity"
-              onClick={() => handleImageClick(index)}
-            />
+        {images.map((url, i) => (
+          <div key={url} className="relative group">
+            <button type="button" className="relative block w-full h-64" onClick={() => setSelected(url)}>
+              <Image fill unoptimized src={url} alt={`画像 ${i + 1}`}
+                className="object-contain bg-gray-100 rounded-lg hover:opacity-90 transition-opacity" />
+            </button>
             {editable && onDelete && (
-              <button
-                onClick={(e) => {
-                  e.stopPropagation()
-                  handleDelete(url)
-                }}
-                className="absolute top-2 right-2 bg-red-600 text-white p-1.5 rounded-full opacity-0 group-hover:opacity-100 transition-opacity hover:bg-red-700"
-              >
+              <button type="button" aria-label={`画像 ${i + 1} を削除`} onClick={() => remove(url)}
+                className="absolute top-2 right-2 bg-red-600 text-white p-1.5 rounded-full opacity-0 group-hover:opacity-100 focus:opacity-100 transition-opacity hover:bg-red-700">
                 <X className="h-4 w-4" />
               </button>
             )}
           </div>
         ))}
       </div>
-
-      {/* モーダル（拡大表示） */}
-      {selectedIndex !== null && (
-        <div
-          className="fixed inset-0 bg-black bg-opacity-90 z-50 flex items-center justify-center"
-          onClick={handleClose}
-          onKeyDown={handleKeyDown}
-          tabIndex={0}
-        >
-          {/* 閉じるボタン */}
-          <button
-            onClick={handleClose}
-            className="absolute top-4 right-4 text-white hover:text-gray-300 z-10"
-          >
-            <X className="h-8 w-8" />
-          </button>
-
-          {/* 前へボタン */}
-          {images.length > 1 && (
-            <button
-              onClick={(e) => {
-                e.stopPropagation()
-                handlePrevious()
-              }}
-              className="absolute left-4 text-white hover:text-gray-300 z-10"
-            >
-              <ChevronLeft className="h-12 w-12" />
-            </button>
-          )}
-
-          {/* 画像 */}
-          <div
-            className="max-w-7xl max-h-full p-4"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <img
-              src={images[selectedIndex]}
-              alt={`画像 ${selectedIndex + 1}`}
-              className="max-w-full max-h-[90vh] object-contain mx-auto"
-            />
-            <div className="text-center mt-4">
-              <p className="text-white text-sm">
-                {selectedIndex + 1} / {images.length}
-              </p>
-            </div>
-          </div>
-
-          {/* 次へボタン */}
-          {images.length > 1 && (
-            <button
-              onClick={(e) => {
-                e.stopPropagation()
-                handleNext()
-              }}
-              className="absolute right-4 text-white hover:text-gray-300 z-10"
-            >
-              <ChevronRight className="h-12 w-12" />
-            </button>
-          )}
-        </div>
-      )}
+      {index >= 0 && <ImageViewer images={images} index={index} select={setSelected} />}
     </>
+  )
+}
+
+interface ViewerProps {
+  images: string[]
+  index: number
+  select: (url: string | null) => void
+}
+
+function ImageViewer({ images, index, select }: ViewerProps) {
+  const move = (step: number) => select(images[(index + step + images.length) % images.length])
+  function onKeyDown(event: React.KeyboardEvent) {
+    if (event.key === 'Escape') select(null)
+    if (event.key === 'ArrowLeft') move(-1)
+    if (event.key === 'ArrowRight') move(1)
+  }
+
+  return (
+    <div role="dialog" aria-label="画像の拡大表示" aria-modal="true"
+      className="fixed inset-0 bg-black/90 z-50 flex items-center justify-center"
+      onClick={event => { if (event.target === event.currentTarget) select(null) }}
+      onKeyDown={onKeyDown}>
+      <button type="button" autoFocus aria-label="閉じる" onClick={() => select(null)}
+        className="absolute top-4 right-4 text-white hover:text-gray-300 z-10">
+        <X className="h-8 w-8" />
+      </button>
+      <div className="max-w-7xl max-h-full p-4">
+        <Image unoptimized width={1280} height={960} src={images[index]} alt={`画像 ${index + 1}`}
+          className="w-auto h-auto max-w-full max-h-[90vh] object-contain mx-auto" />
+        <p className="text-center mt-4 text-white text-sm">{index + 1} / {images.length}</p>
+      </div>
+      {images.length > 1 && (
+        <>
+          <button type="button" aria-label="前の画像" onClick={() => move(-1)}
+            className="absolute left-4 text-white hover:text-gray-300 z-10">
+            <ChevronLeft className="h-12 w-12" />
+          </button>
+          <button type="button" aria-label="次の画像" onClick={() => move(1)}
+            className="absolute right-4 text-white hover:text-gray-300 z-10">
+            <ChevronRight className="h-12 w-12" />
+          </button>
+        </>
+      )}
+    </div>
   )
 }

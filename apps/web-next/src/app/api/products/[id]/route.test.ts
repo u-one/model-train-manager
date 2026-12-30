@@ -34,7 +34,7 @@ vi.mock('@/lib/server/auth', () => ({
   getAuthSession: mockGetAuthSession,
 }))
 
-vi.mock('@/lib/server/products', () => ({
+vi.mock('@/features/products/application/products', () => ({
   updateProduct: mockUpdateProduct,
 }))
 

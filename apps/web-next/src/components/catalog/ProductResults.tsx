@@ -57,30 +57,8 @@ export default function ProductResults({ products, viewMode, refresh }: Props) {
     <>
       {/* 一括操作ツールバー */}
       {session && products.length > 0 && (
-        <div className="mb-4 flex items-center justify-between bg-white border border-gray-200 rounded-lg p-3">
-          <div className="flex items-center space-x-4">
-            <label className="flex items-center space-x-2 cursor-pointer">
-              <input
-                type="checkbox"
-                checked={allSelected}
-                onChange={handleSelectAll}
-                className="h-4 w-4 text-blue-600 focus:ring-blue-500 border-gray-300 rounded"
-              />
-              <span className="text-sm text-gray-700">
-                全選択 ({selectedIds.size > 0 ? `${selectedIds.size}件選択中` : ''})
-              </span>
-            </label>
-          </div>
-          {selectedIds.size > 0 && (
-            <button
-              onClick={() => setShowBulkTagDialog(true)}
-              className="flex items-center space-x-2 px-4 py-2 bg-blue-600 text-white rounded hover:bg-blue-700 transition-colors"
-            >
-              <Tags className="w-4 h-4" />
-              <span>一括タグ編集</span>
-            </button>
-          )}
-        </div>
+        <BulkToolbar allSelected={allSelected} count={selectedIds.size}
+          onSelectAll={handleSelectAll} onOpen={() => setShowBulkTagDialog(true)} />
       )}
 
       {products.length === 0 ? (
@@ -115,5 +93,39 @@ export default function ProductResults({ products, viewMode, refresh }: Props) {
         />
       )}
     </>
+  )
+}
+
+function BulkToolbar({ allSelected, count, onSelectAll, onOpen }: {
+  allSelected: boolean
+  count: number
+  onSelectAll: () => void
+  onOpen: () => void
+}) {
+  return (
+    <div className="mb-4 flex items-center justify-between bg-white border border-gray-200 rounded-lg p-3">
+      <div className="flex items-center space-x-4">
+        <label className="flex items-center space-x-2 cursor-pointer">
+          <input
+            type="checkbox"
+            checked={allSelected}
+            onChange={onSelectAll}
+            className="h-4 w-4 text-blue-600 focus:ring-blue-500 border-gray-300 rounded"
+          />
+          <span className="text-sm text-gray-700">
+            全選択 ({count > 0 ? `${count}件選択中` : ''})
+          </span>
+        </label>
+      </div>
+      {count > 0 && (
+        <button
+          onClick={onOpen}
+          className="flex items-center space-x-2 px-4 py-2 bg-blue-600 text-white rounded hover:bg-blue-700 transition-colors"
+        >
+          <Tags className="w-4 h-4" />
+          <span>一括タグ編集</span>
+        </button>
+      )}
+    </div>
   )
 }

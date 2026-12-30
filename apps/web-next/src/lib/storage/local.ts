@@ -1,6 +1,7 @@
 import { StorageProvider, UploadOptions, UploadResult, StorageItem, StorageMetadata } from './interface'
 import { writeFile, unlink, readdir, stat, mkdir } from 'fs/promises'
-import { dirname, join, relative, resolve, sep } from 'path'
+import { dirname, join, relative, sep } from 'path'
+import { getRelativeKey, resolveFilePath, uploadKey } from './local-path'
 
 /**
  * ローカルファイルシステムストレージプロバイダー
@@ -19,7 +20,7 @@ export class LocalStorage implements StorageProvider {
   async upload(file: File | Buffer, options: UploadOptions): Promise<UploadResult> {
     try {
       const relativeKey = uploadKey(options)
-      const filePath = this.resolveFilePath(relativeKey)
+      const filePath = resolveFilePath(relativeKey, this.baseDir)
       await mkdir(dirname(filePath), { recursive: true })
 
       // ファイルを保存
@@ -49,37 +50,13 @@ export class LocalStorage implements StorageProvider {
 
   async delete(key: string): Promise<void> {
     try {
-      const relativeKey = this.getRelativeKey(key)
-      const filePath = this.resolveFilePath(relativeKey)
+      const relativeKey = getRelativeKey(key, this.baseUrl)
+      const filePath = resolveFilePath(relativeKey, this.baseDir)
       await unlink(filePath)
     } catch (error) {
       console.error('Local storage delete error:', error)
       throw new Error(`Failed to delete file: ${error instanceof Error ? error.message : 'Unknown error'}`)
     }
-  }
-
-  private getRelativeKey(key: string): string {
-    let pathValue = key
-    if (/^https?:\/\//i.test(key)) {
-      const url = new URL(key)
-      if (!url.pathname.startsWith(`${this.baseUrl}/`)) {
-        throw new Error('Invalid local storage URL')
-      }
-      pathValue = url.pathname
-    }
-    if (pathValue.startsWith(`${this.baseUrl}/`)) {
-      pathValue = pathValue.slice(this.baseUrl.length + 1)
-    }
-    return decodeURIComponent(pathValue).replace(/^[/\\]+/, '')
-  }
-
-  private resolveFilePath(relativeKey: string): string {
-    const filePath = resolve(this.baseDir, relativeKey)
-    const pathFromBase = relative(this.baseDir, filePath)
-    if (!pathFromBase || pathFromBase === '..' || pathFromBase.startsWith(`..${sep}`) || resolve(this.baseDir) === filePath) {
-      throw new Error('Invalid storage path')
-    }
-    return filePath
   }
 
   async list(prefix?: string): Promise<StorageItem[]> {
@@ -119,8 +96,8 @@ export class LocalStorage implements StorageProvider {
 
   async getMetadata(key: string): Promise<StorageMetadata> {
     try {
-      const relativeKey = this.getRelativeKey(key)
-      const filePath = this.resolveFilePath(relativeKey)
+      const relativeKey = getRelativeKey(key, this.baseUrl)
+      const filePath = resolveFilePath(relativeKey, this.baseDir)
       const stats = await stat(filePath)
       const normalizedKey = relativeKey.split(sep).join('/')
 
@@ -148,19 +125,4 @@ export class LocalStorage implements StorageProvider {
     }
     return mimeTypes[ext || ''] || 'application/octet-stream'
   }
-}
-
-function uploadKey(options: UploadOptions) {
-  // ファイル名にタイムスタンプを追加してユニークにする
-  const timestamp = Date.now()
-  const randomSuffix = Math.random().toString(36).substring(2, 8)
-  const pathParts = options.pathname.split(/[\\/]+/).filter(Boolean)
-  if (pathParts.length === 0 || pathParts.some(part => part === '.' || part === '..')) {
-    throw new Error('Invalid upload path')
-  }
-  const leaf = pathParts.pop() as string
-  const filename = options.addRandomSuffix
-    ? `${timestamp}-${randomSuffix}-${leaf}`
-    : leaf
-  return [...pathParts, filename].join('/')
 }

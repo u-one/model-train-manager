@@ -1,10 +1,11 @@
 import { NextRequest } from 'next/server'
 import { beforeEach, expect, it, vi } from 'vitest'
-import { GET } from './route'
+import { GET, POST } from './route'
 
-const mockTag = vi.hoisted(() => ({ findMany: vi.fn(), count: vi.fn(), groupBy: vi.fn() }))
+const mockTag = vi.hoisted(() => ({ findMany: vi.fn(), count: vi.fn(), groupBy: vi.fn(), create: vi.fn() }))
+const auth = vi.hoisted(() => vi.fn())
 vi.mock('@/lib/prisma', () => ({ prisma: { tag: mockTag } }))
-vi.mock('@/lib/server/auth', () => ({ getAuthContext: vi.fn() }))
+vi.mock('@/lib/server/auth', () => ({ getAuthContext: auth }))
 
 const tag = { id: 1, name: '特急', category: 'vehicle_type' }
 
@@ -30,4 +31,26 @@ it('使用数の指定時はタグと一緒に製品件数を取得する', asyn
     include: { _count: { select: { productTags: true } } }
   }))
   expect(await response.json()).toEqual({ tags: [counted], total: 1, categories: [] })
+})
+
+const session = { user: { email: 'admin@example.test' } }
+const post = (body: string) => POST(new NextRequest('http://localhost/api/tags', { method: 'POST', body }))
+
+it('タグ作成は入力を読む前に管理者権限を確認する', async () => {
+  auth.mockResolvedValueOnce({ session: null }).mockResolvedValueOnce({ session, isAdmin: false })
+  expect((await post('{')).status).toBe(401)
+  expect((await post('{')).status).toBe(403)
+  expect(mockTag.create).not.toHaveBeenCalled()
+})
+
+it('管理者の作成では入力を検証し、保存したタグを201で返す', async () => {
+  auth.mockResolvedValue({ session, isAdmin: true })
+  mockTag.create.mockResolvedValue(tag)
+  expect((await post('{}')).status).toBe(400)
+  const response = await post(JSON.stringify({ name: ' 特急 ', category: tag.category }))
+  expect(mockTag.create).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
+    data: expect.objectContaining({ name: '特急', category: tag.category })
+  }))
+  expect(response.status).toBe(201)
+  expect(await response.json()).toEqual(tag)
 })

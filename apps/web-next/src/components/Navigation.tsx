@@ -10,13 +10,8 @@ export default function Navigation() {
   const pathname = usePathname()
   const { isAdmin } = useAdmin()
 
-  const publicNavItems = [
-    { href: '/products', label: '製品一覧' },
-  ]
-
-  const userNavItems = [
-    { href: '/owned-vehicles', label: '保有車両' },
-  ]
+  const items = [{ href: '/products', label: '製品一覧' }]
+  if (session) items.push({ href: '/owned-vehicles', label: '保有車両' })
 
   return (
     <nav className="bg-[#2c3e50] shadow-sm">
@@ -28,23 +23,7 @@ export default function Navigation() {
             </Link>
 
             <div className="hidden md:flex space-x-6">
-              {/* 公開ナビゲーション */}
-              {publicNavItems.map((item) => (
-                <Link
-                  key={item.href}
-                  href={item.href}
-                  className={`px-3 py-2 rounded text-sm font-medium transition-colors ${
-                    pathname === item.href
-                      ? 'bg-[#3498db] text-white'
-                      : 'text-white hover:bg-white/10'
-                  }`}
-                >
-                  {item.label}
-                </Link>
-              ))}
-
-              {/* ユーザー専用ナビゲーション */}
-              {session && userNavItems.map((item) => (
+              {items.map((item) => (
                 <Link
                   key={item.href}
                   href={item.href}

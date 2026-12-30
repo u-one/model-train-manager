@@ -41,7 +41,9 @@ it('独立車両の編集では入力した品番を新規・更新の両方に�
     vehicleType: 'INDEPENDENT', currentStatus: 'NORMAL', storageCondition: 'WITH_CASE', independentVehicle
   }, 2)
   expect(tx.independentVehicle.upsert.mock.calls[0][0]).toMatchObject({
-    where: { ownedVehicleId: 7 }, create: independentVehicle, update: independentVehicle
+    where: { ownedVehicleId: 7, ownedVehicle: { userId: 2 } },
+    create: { ...independentVehicle, ownedVehicle: { connect: where } },
+    update: independentVehicle
   })
   expect(tx.independentVehicle.deleteMany).not.toHaveBeenCalled()
 })

@@ -1,14 +1,14 @@
 # 鉄道模型車両管理アプリ 現行仕様
 
-基準日: 2026-10-06。リポジトリ内の実装を基準とする。外部環境の設定・本番DBへの適用は未確認。
+基準日: 2026-12-30。リポジトリ内の実装を基準とする。外部環境の設定・本番DBへの適用は未確認。
 
 ## 参照先
 
-- [開発状況・残課題](../../docs/development-log.md)
+- [開発状況・残課題](../../../docs/development-log.md)
 - [デプロイ・環境設定](deployment-setup.md)
 - [DBスキーマ](../prisma/schema.prisma) / [変更手順](database-schema-management.md)
-- [タグ仕様](../../docs/tag-system-specification.md)、[画像仕様](image-upload-specification.md)
-- [リファクタリング計画](../../docs/refactoring-plan.md)、[車両TODO・整備記録計画](../../docs/phase-3.1-vehicle-tasks-maintenance.md)
+- [タグ仕様](tag-system-specification.md)、[画像仕様](image-upload-specification.md)
+- [リファクタリング計画](../../../docs/refactoring-plan.md)、[車両TODO・整備記録計画](../../../docs/phase-3.1-vehicle-tasks-maintenance.md)
 
 ## 概要・技術構成
 
@@ -19,7 +19,7 @@ Nゲージ鉄道模型の製品情報を共有し、ユーザーごとの保有�
 | アプリ | Next.js 15 / React 19 / TypeScript / Tailwind CSS 4 |
 | API | Next.js App RouterのRoute Handlers |
 | DB | PostgreSQL（Supabase）、Prisma 6 |
-| DBアクセス | Prisma。関連する書込みは業務関数・トランザクションへ集約 |
+| DBアクセス | Prisma。Route Handler は機能の公開操作を呼び、関連更新は同一トランザクションで確定 |
 | 認証 | NextAuth.js 4、Google OAuthとメール・パスワード、JWTセッション |
 | 画像 | Vercel Blob、開発用ローカル保存 |
 | 配置先 | Vercelを想定。実際の環境設定はデプロイ時に確認 |
@@ -110,6 +110,7 @@ GitHub ActionsのcoverageワークフローがPull Requestでテストを実行�
 - 通常の保有車両APIはログイン必須で、自分のデータを対象とする。管理者は一覧のincludeUserAndProduct=trueで全ユーザー分を取得できる。
 - 製品タグの更新・CSV取込・画像APIはログイン必須。画像は保有車両の所有者、製品の作成者または管理者だけが追加・削除できる（実装済み、動作未検証）。
 - タグマスタの変更と管理APIは管理者限定。管理者はADMIN_EMAILSのカンマ区切り一覧で判定し、未設定時は管理者なし。
+- 管理者のユーザー一覧はID、氏名、メール、画像、メール確認日時、作成・更新日時、保有件数だけを取得する。パスワードハッシュは返さない。利用者切替時は管理権限を再確認し、前の利用者の画面を破棄する。
 
 入力はZodスキーマで検証し、Prisma書込項目は明示的に組み立てる。共通エラーは400（不正入力）、401（未認証）、403（権限不足）、404（対象なし）、409（重複・曖昧一致）、500（予期しない失敗）に分ける。APIの日付はISO形式のJSON文字列として返す。
 
@@ -144,6 +145,7 @@ GitHub ActionsのcoverageワークフローがPull Requestでテストを実行�
 - 保有CSVは50件単位、製品CSVは製品単位でトランザクションを実行し、製品と実車情報、保有セットと自動登録車両の関連書込みをまとめる。ファイル内の製品重複・管理ID重複は報告し、曖昧な製品照合は自動紐付けしない。
 - CSVで製品に照合できなかった独立車両のメモを編集しても品番を保持する。一括変換の読取後に独立車両が更新・削除された場合は、そのグループの変換を取り消す。
 - 製品登録・更新、タグ更新、独立車両の製品紐付け、選択削除・全削除はサーバー業務関数で処理する。
+- 製品登録時の車両紐付けと一括変換は[保有車両側で管理](../../../docs/adr/0003-vehicle-product-links.md)する。製品登録と紐付けは一緒に確定する。
 
 セット関係の既存データ移行は[デプロイ手順](deployment-setup.md)に記載。ドライラン報告を確認後、対象DBで明示的に適用する。DB適用と本番動作は未確認。
 

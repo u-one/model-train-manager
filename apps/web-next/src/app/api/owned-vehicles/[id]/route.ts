@@ -1,24 +1,17 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { getVehicleDetail, deleteVehicle } from '@/features/owned-vehicles/server'
+import { getVehicleDetail, deleteVehicle, updateOwnedVehicle, updateOwnedVehicleImageUrls } from '@/features/owned-vehicles/server'
 import { getAuthContext } from '@/lib/server/auth'
 import { ownedVehicleInputSchema } from '@/lib/contracts/owned-vehicle'
 import { ApiError, apiErrorJson, apiErrorResponse } from '@/lib/server/api-errors'
-import { linkProductToOwnedVehicle } from '@/lib/server/products'
-import { updateOwnedVehicle, updateOwnedVehicleImageUrls } from '@/lib/server/owned-vehicles'
+import { linkProductToOwnedVehicle } from '@/features/owned-vehicles/links'
 import { apiJson, apiJsonAs } from '@/lib/server/api-json'
-import { authorizeImageEntity, imageUrlBelongsToEntity } from '@/lib/server/image-auth'
-import { z } from 'zod'
+import { authorizeImageEntity, imageUrlBelongsToEntity } from '@/features/images/server'
+import { patchSchema } from '@/features/owned-vehicles/contracts'
 import type { OwnedVehicleDetailApiOutput } from '@/lib/contracts/api'
 
 interface RouteParams {
   params: Promise<{ id: string }>
 }
-
-const linkProductSchema = z.object({ productId: z.number().int().positive() }).strict()
-const updateImagesSchema = z.object({
-  imageUrls: z.array(z.string().trim().min(1).max(2048)).max(100)
-}).strict()
-const patchSchema = z.union([linkProductSchema, updateImagesSchema])
 
 async function patchOwnedVehicle(request: NextRequest, id: number, userId: number) {
   const parsed = patchSchema.safeParse(await request.json())

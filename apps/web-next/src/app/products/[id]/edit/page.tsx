@@ -1,77 +1,27 @@
 'use client'
 
-import { use, useEffect, useState } from 'react'
+import { use } from 'react'
 import { useRouter } from 'next/navigation'
-import { useForm } from 'react-hook-form'
-import { zodResolver } from '@hookform/resolvers/zod'
-import { editProductValues } from '@/features/products/ui'
+import { useEditProductForm } from '@/features/products/ui'
+import { useSession } from 'next-auth/react'
+import { DetailLoading } from '@/components/shared/Detail'
 import ProductFormFields from '@/components/products/ProductFormFields'
-import { productFormSchema, type ProductFormData } from '@/lib/validations/product'
-import type { ProductApiOutput } from '@/lib/contracts/api'
-import { productFormToApiInput } from '@/lib/forms/product'
-import { getApiErrorMessage } from '@/lib/forms/api-error'
-import { defaultProductValues } from '@/lib/validations/product'
 
 export default function EditProductPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = use(params)
+  const { data: session, status } = useSession()
+  if (status === 'loading') return <DetailLoading />
+  return <EditProductForm key={`${session?.user.id ?? session?.user.email ?? status}:${id}`} id={id} />
+}
+
+function EditProductForm({ id }: { id: string }) {
   const router = useRouter()
-  const [isSubmitting, setIsSubmitting] = useState(false)
-  const [loading, setLoading] = useState(true)
-  const [product, setProduct] = useState<ProductApiOutput | null>(null)
-  const [selectedTags, setSelectedTags] = useState<number[]>([])
-  const [imageUrls, setImageUrls] = useState<string[]>([])
-  const form = useForm<ProductFormData>({ resolver: zodResolver(productFormSchema), defaultValues: defaultProductValues })
+  const {
+    form, onSubmit, isSubmitting, selectedTags, setSelectedTags, imageUrls, setImageUrls,
+    loading, product
+  } = useEditProductForm(id)
 
-  useEffect(() => {
-    let cancelled = false
-    async function loadProduct() {
-      try {
-        const response = await fetch(`/api/products/${id}`)
-        if (cancelled) return
-        if (!response.ok) {
-          router.push('/products')
-          return
-        }
-        const data: ProductApiOutput = await response.json()
-        if (cancelled) return
-        setProduct(data)
-        setImageUrls(data.imageUrls ?? [])
-        setSelectedTags(data.productTags?.map(productTag => productTag.tagId) ?? [])
-        form.reset(editProductValues(data))
-      } catch (error) {
-        if (cancelled) return
-        console.error('Failed to fetch product:', error)
-        router.push('/products')
-      } finally {
-        if (!cancelled) setLoading(false)
-      }
-    }
-    void loadProduct()
-    return () => { cancelled = true }
-  }, [form, id, router])
-
-  const onSubmit = async (data: ProductFormData) => {
-    setIsSubmitting(true)
-    try {
-      const response = await fetch(`/api/products/${id}`, {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(productFormToApiInput(data, { imageUrls, tagIds: selectedTags }))
-      })
-      if (!response.ok) {
-        alert(await getApiErrorMessage(response, '製品の更新に失敗しました'))
-        return
-      }
-      router.push(`/products/${id}`)
-    } catch (error) {
-      console.error('Product update failed:', error)
-      alert('製品の更新に失敗しました')
-    } finally {
-      setIsSubmitting(false)
-    }
-  }
-
-  if (loading) return <div className="container mx-auto px-4 py-8"><div className="animate-spin rounded-full h-32 w-32 border-b-2 border-blue-600 mx-auto" /></div>
+  if (loading) return <DetailLoading />
   if (!product) return null
 
   return (

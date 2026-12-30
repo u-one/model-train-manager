@@ -1,8 +1,9 @@
 'use client'
 
-import { ReactNode, useEffect, useState } from 'react'
+import { ReactNode, useEffect } from 'react'
 import { useSession } from 'next-auth/react'
 import { useRouter } from 'next/navigation'
+import { useAdminStatus } from '@/hooks/useAdmin'
 import AdminLayout from '@/components/admin/AdminLayout'
 
 interface AdminLayoutPageProps {
@@ -11,42 +12,25 @@ interface AdminLayoutPageProps {
 
 export default function AdminLayoutPage({ children }: AdminLayoutPageProps) {
   const { data: session, status } = useSession()
+  const email = status === 'authenticated' ? session?.user?.email ?? null : null
+  // アカウント切替時に一覧・操作中のダイアログ・認可結果をまとめて破棄する。
+  return (
+    <AdminGuard key={email} email={email} pending={status === 'loading'}>
+      {children}
+    </AdminGuard>
+  )
+}
+
+function AdminGuard({ children, email, pending }: AdminLayoutPageProps & { email: string | null; pending: boolean }) {
   const router = useRouter()
-  const [isAdmin, setIsAdmin] = useState<boolean | null>(null)
+  const { isAdmin, loading } = useAdminStatus(email)
 
   useEffect(() => {
-    if (status === 'loading') return
+    if (pending || loading || isAdmin) return
+    router.push(email ? '/' : '/auth/signin')
+  }, [pending, loading, isAdmin, email, router])
 
-    if (!session) {
-      router.push('/auth/signin')
-      return
-    }
-
-    // 管理者権限チェック
-    const checkAdminStatus = async () => {
-      try {
-        const response = await fetch('/api/admin/status')
-        if (response.ok) {
-          const data = await response.json()
-          setIsAdmin(data.isAdmin)
-
-          if (!data.isAdmin) {
-            router.push('/')
-            return
-          }
-        } else {
-          router.push('/')
-        }
-      } catch (error) {
-        console.error('Admin status check failed:', error)
-        router.push('/')
-      }
-    }
-
-    checkAdminStatus()
-  }, [session, status, router])
-
-  if (status === 'loading' || isAdmin === null) {
+  if (pending || loading) {
     return (
       <div className="min-h-screen flex items-center justify-center">
         <div className="text-center">
@@ -57,7 +41,7 @@ export default function AdminLayoutPage({ children }: AdminLayoutPageProps) {
     )
   }
 
-  if (!session || !isAdmin) {
+  if (!isAdmin) {
     return null
   }
 

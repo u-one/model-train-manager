@@ -19,7 +19,7 @@ vi.mock('@/lib/prisma', () => ({
     }
 }))
 
-vi.mock('@/lib/server/products', () => ({
+vi.mock('@/features/products/server', () => ({
     createImportedProduct: mockCreateImportedProduct
 }))
 
@@ -70,13 +70,13 @@ function makeCsvFileRequest(csv: string = correctCsv) {
 }
 
 
-describe('POST /api/products/import', () => {
-    beforeEach(() => {
-        vi.clearAllMocks()
-        mockFindUser.mockResolvedValue({ id: 1, email: 'test@example.com', name: 'Test' })
-        mockCreateImportedProduct.mockResolvedValue({ id: 1 })
-    })
+beforeEach(() => {
+    vi.clearAllMocks()
+    mockFindUser.mockResolvedValue({ id: 1, email: 'test@example.com', name: 'Test' })
+    mockCreateImportedProduct.mockResolvedValue({ id: 1 })
+})
 
+describe('POST /api/products/import 認証と入力検証', () => {
     it('認証されていない場合は 401 を返す', async () => {
         const { POST } = await import('./route')
         const { getServerSession } = await import('next-auth')
@@ -137,7 +137,9 @@ describe('POST /api/products/import', () => {
         })
     })
 
+})
 
+describe('POST /api/products/import 登録結果', () => {
     it ('CSVファイルの内容が正しい場合は 200 を返す', async () => {
         const { POST } = await import('./route')
         const { getServerSession } = await import('next-auth')

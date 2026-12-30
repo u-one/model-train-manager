@@ -48,7 +48,8 @@ vi.mock('@/lib/admin-auth', async importOriginal => ({
   isAdminUser: mockIsAdminUser,
 }))
 
-vi.mock('@/lib/server/owned-vehicles', () => ({
+vi.mock('@/features/owned-vehicles/server', async importOriginal => ({
+  ...await importOriginal<typeof import('@/features/owned-vehicles/server')>(),
   createOwnedVehicle: mockCreateOwnedVehicle,
 }))
 
@@ -86,18 +87,17 @@ const mockOwnedVehicle = (overrides = {}) => ({
   ...overrides,
 })
 
-// --- テスト ---
+beforeEach(() => {
+  vi.clearAllMocks()
+  mockGetServerSession.mockResolvedValue(mockSession)
+  mockIsAdminUser.mockResolvedValue(false)
+  mockUserFindUnique.mockResolvedValue(mockUser)
+  mockOwnedVehicleFindMany.mockResolvedValue([])
+  mockOwnedVehicleCount.mockResolvedValue(0)
+  mockCreateOwnedVehicle.mockResolvedValue({ vehicle: mockOwnedVehicle(), componentOwnedVehicles: [] })
+})
 
-describe('GET /api/owned-vehicles', () => {
-  beforeEach(() => {
-    vi.clearAllMocks()
-    mockGetServerSession.mockResolvedValue(mockSession)
-    mockIsAdminUser.mockResolvedValue(false)
-    mockUserFindUnique.mockResolvedValue(mockUser)
-    mockOwnedVehicleFindMany.mockResolvedValue([])
-    mockOwnedVehicleCount.mockResolvedValue(0)
-  })
-
+describe('GET /api/owned-vehicles 表示順とページ分割', () => {
   it('表示順を決めてから本人の対象ページだけを詳細取得し、順序を復元する', async () => {
     const rows = [10, 2, 1, 3].map(id => mockOwnedVehicle({
       id, independentVehicle: { name: '車両' + id }
@@ -138,7 +138,9 @@ describe('GET /api/owned-vehicles', () => {
     }
     expect(mockOwnedVehicleFindMany).toHaveBeenCalledTimes(5)
   })
+})
 
+describe('GET /api/owned-vehicles 認証と所有者', () => {
   it.each([
     { user: mockUser, admin: false, include: 'true', owners: [1] },
     { user: { id: 2, email: 'b@example.test' }, admin: false, include: 'true', owners: [2] },
@@ -159,8 +161,6 @@ describe('GET /api/owned-vehicles', () => {
     expect(data.pagination.total).toBe(owners.length)
   })
 
-  // --- 認証 ---
-
   it('未認証時に 401 を返す', async () => {
     mockGetServerSession.mockResolvedValue(null)
     const res = await GET(makeRequest())
@@ -176,9 +176,9 @@ describe('GET /api/owned-vehicles', () => {
     const data = await res.json()
     expect(data).toMatchObject({ error: 'ユーザーが見つかりません', code: 'NOT_FOUND' })
   })
+})
 
-  // --- レスポンス形式 ---
-
+describe('GET /api/owned-vehicles レスポンス形式', () => {
   it('保有車両一覧とページネーションを返す', async () => {
     const vehicles = [mockOwnedVehicle()]
     mockOwnedVehicleFindMany.mockResolvedValue(vehicles)
@@ -217,9 +217,9 @@ describe('GET /api/owned-vehicles', () => {
 
     expect(data.pagination.totalPages).toBe(3)
   })
+})
 
-  // --- WHERE 条件 ---
-
+describe('GET /api/owned-vehicles 車両条件', () => {
   it('userId で絞り込まれる', async () => {
     await GET(makeRequest())
 
@@ -273,7 +273,9 @@ describe('GET /api/owned-vehicles', () => {
       })
     )
   })
+})
 
+describe('GET /api/owned-vehicles 検索条件', () => {
   it('brand フィルタが OR 条件で適用される', async () => {
     await GET(makeRequest({ brand: 'KATO' }))
 
@@ -314,9 +316,9 @@ describe('GET /api/owned-vehicles', () => {
       })
     )
   })
+})
 
-  // --- タグフィルタ ---
-
+describe('GET /api/owned-vehicles タグフィルタ', () => {
   it('tags=OR でいずれかのタグを持つ製品が取得される', async () => {
     await GET(makeRequest({ tags: '1,2', tag_operator: 'OR' }))
 
@@ -345,9 +347,9 @@ describe('GET /api/owned-vehicles', () => {
       ])
     )
   })
+})
 
-  // --- ソート ---
-
+describe('GET /api/owned-vehicles ソート', () => {
   it('デフォルトは purchaseDate 降順（nullは最後）', async () => {
     await GET(makeRequest())
 
@@ -373,9 +375,9 @@ describe('GET /api/owned-vehicles', () => {
       expect.objectContaining({ orderBy: [{ createdAt: 'asc' }, { id: 'asc' }] })
     )
   })
+})
 
-  // --- 管理者モード ---
-
+describe('GET /api/owned-vehicles 管理者モード', () => {
   it('管理者かつ includeUserAndProduct=true で全ユーザーの車両を返す', async () => {
     mockIsAdminUser.mockResolvedValue(true)
     mockOwnedVehicleFindMany.mockResolvedValue([mockOwnedVehicle()])
@@ -419,9 +421,9 @@ describe('GET /api/owned-vehicles', () => {
       })
     )
   })
+})
 
-  // --- エラーハンドリング ---
-
+describe('GET /api/owned-vehicles エラー応答', () => {
   it('DB エラー時に 500 を返す', async () => {
     mockOwnedVehicleFindMany.mockRejectedValueOnce(new Error('DB error'))
 
@@ -432,16 +434,7 @@ describe('GET /api/owned-vehicles', () => {
   })
 })
 
-describe('POST /api/owned-vehicles', () => {
-  beforeEach(() => {
-    vi.clearAllMocks()
-    mockGetServerSession.mockResolvedValue(mockSession)
-    mockUserFindUnique.mockResolvedValue(mockUser)
-    mockCreateOwnedVehicle.mockResolvedValue({ vehicle: mockOwnedVehicle(), componentOwnedVehicles: [] })
-  })
-
-  // --- 認証 ---
-
+describe('POST /api/owned-vehicles 認証と独立車両登録', () => {
   it('未認証時に 401 を返す', async () => {
     mockGetServerSession.mockResolvedValue(null)
     const res = await POST(makePostRequest({}))
@@ -475,9 +468,9 @@ describe('POST /api/owned-vehicles', () => {
       independentVehicle: { name: 'E231系', brand: 'KATO' },
     }), mockUser.id)
   })
+})
 
-  // --- 製品車両作成 ---
-
+describe('POST /api/owned-vehicles 製品照合', () => {
   it('vehicleType=PRODUCT で製品IDが指定された場合に作成される', async () => {
     const createdVehicle = mockOwnedVehicle()
     mockCreateOwnedVehicle.mockResolvedValue({ vehicle: createdVehicle, componentOwnedVehicles: [] })
@@ -550,9 +543,9 @@ describe('POST /api/owned-vehicles', () => {
     const res = await POST(makePostRequest(body))
     expect(res.status).toBe(400)
   })
+})
 
-  // --- セット構成車両の自動登録 ---
-
+describe('POST /api/owned-vehicles 登録結果とエラー応答', () => {
   it('セット製品登録時に構成車両が自動登録される', async () => {
     const createdVehicle = mockOwnedVehicle({ productId: 10 })
     const componentVehicles = [mockOwnedVehicle({ id: 2, productId: 11 })]

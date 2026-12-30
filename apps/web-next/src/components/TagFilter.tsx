@@ -26,7 +26,8 @@ export default function TagFilter({
   onOperatorChange,
   onNoTagsCategoriesChange
 }: TagFilterProps) {
-  const { tags, categories, loading, expandedCategories, toggleCategory, getTagsByCategory } = useTagCategories()
+  const catalog = useTagCategories()
+  const { tags, categories, loading } = catalog
   const handleTagToggle = (tagId: number) => {
     // 該当タグのカテゴリを取得
     const tag = tags.find(t => t.id === tagId)
@@ -65,125 +66,14 @@ export default function TagFilter({
 
   return (
     <div className="bg-white p-4 rounded-lg shadow">
-      <div className="flex items-center justify-between mb-4">
-        <h3 className="text-sm font-medium text-gray-900">タグで絞り込み</h3>
-        <div className="flex items-center space-x-2">
-          {/* AND/OR切り替え */}
-          <div className="flex items-center space-x-1 bg-gray-100 rounded-md p-1">
-            <button
-              onClick={() => onOperatorChange('OR')}
-              className={`px-3 py-1 text-xs rounded ${
-                operator === 'OR'
-                  ? 'bg-white text-gray-900 shadow'
-                  : 'text-gray-600 hover:text-gray-900'
-              }`}
-            >
-              OR
-            </button>
-            <button
-              onClick={() => onOperatorChange('AND')}
-              className={`px-3 py-1 text-xs rounded ${
-                operator === 'AND'
-                  ? 'bg-white text-gray-900 shadow'
-                  : 'text-gray-600 hover:text-gray-900'
-              }`}
-            >
-              AND
-            </button>
-          </div>
-
-          {/* クリアボタン */}
-          {(selectedTags.length > 0 || noTagsCategories.length > 0) && (
-            <button
-              onClick={handleClearAll}
-              className="px-3 py-1 text-xs bg-gray-100 text-gray-700 rounded hover:bg-gray-200 transition-colors"
-            >
-              クリア ({selectedTags.length + noTagsCategories.length})
-            </button>
-          )}
-        </div>
-      </div>
-
-      {/* カテゴリ別タグ一覧 */}
+      <FilterHeader operator={operator} onOperatorChange={onOperatorChange}
+        count={selectedTags.length + noTagsCategories.length} onClear={handleClearAll} />
       <div className="space-y-3">
-        {categories.map((categoryInfo) => {
-          const categoryTags = getTagsByCategory(categoryInfo.category)
-          const isExpanded = expandedCategories.has(categoryInfo.category)
-          const selectedCount = categoryTags.filter(tag => selectedTags.includes(tag.id)).length
-          const hasNoTagsSelected = noTagsCategories.includes(categoryInfo.category)
-          const isDisabled = hasNoTagsSelected
-
-          return (
-            <div key={categoryInfo.category} className="border-b border-gray-200 last:border-b-0 pb-3 last:pb-0">
-              <button
-                onClick={() => toggleCategory(categoryInfo.category)}
-                className="w-full flex items-center justify-between text-left py-2 hover:bg-gray-50 rounded px-2"
-              >
-                <div className="flex items-center space-x-2">
-                  <span className="text-sm font-medium text-gray-900">
-                    {CATEGORY_LABELS[categoryInfo.category] || categoryInfo.category}
-                  </span>
-                  {hasNoTagsSelected && (
-                    <span className="bg-yellow-100 text-yellow-800 text-xs px-2 py-0.5 rounded">
-                      なし
-                    </span>
-                  )}
-                  {selectedCount > 0 && !hasNoTagsSelected && (
-                    <span className="bg-blue-100 text-blue-800 text-xs px-2 py-0.5 rounded">
-                      {selectedCount}
-                    </span>
-                  )}
-                </div>
-                <svg
-                  className={`w-4 h-4 text-gray-500 transition-transform ${
-                    isExpanded ? 'transform rotate-180' : ''
-                  }`}
-                  fill="none"
-                  stroke="currentColor"
-                  viewBox="0 0 24 24"
-                >
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" />
-                </svg>
-              </button>
-
-              {isExpanded && (
-                <div className="mt-2 space-y-1 px-2">
-                  {/* カテゴリ別「なし」オプション */}
-                  <label className="flex items-center space-x-2 py-1 px-2 hover:bg-gray-50 rounded cursor-pointer border-b border-gray-100 mb-2 pb-2">
-                    <input
-                      type="checkbox"
-                      checked={hasNoTagsSelected}
-                      onChange={() => handleCategoryNoTagsToggle(categoryInfo.category)}
-                      className="h-4 w-4 text-yellow-600 focus:ring-yellow-500 border-gray-300 rounded"
-                    />
-                    <span className="text-sm text-gray-700 font-medium">なし</span>
-                    <span className="text-xs text-gray-500">
-                      （{CATEGORY_LABELS[categoryInfo.category]}が未設定の製品）
-                    </span>
-                  </label>
-
-                  {/* タグ一覧 */}
-                  <div className={isDisabled ? 'opacity-50 pointer-events-none' : ''}>
-                    {categoryTags.map(tag => (
-                      <label
-                        key={tag.id}
-                        className="flex items-center space-x-2 py-1 px-2 hover:bg-gray-50 rounded cursor-pointer"
-                      >
-                        <input
-                          type="checkbox"
-                          checked={selectedTags.includes(tag.id)}
-                          onChange={() => handleTagToggle(tag.id)}
-                          className="h-4 w-4 text-blue-600 focus:ring-blue-500 border-gray-300 rounded"
-                        />
-                        <span className="text-sm text-gray-700">{tag.name}</span>
-                      </label>
-                    ))}
-                  </div>
-                </div>
-              )}
-            </div>
-          )
-        })}
+        {categories.map(({ category }) => (
+          <CategoryFilter key={category} category={category} catalog={catalog}
+            selectedTags={selectedTags} hasNoTagsSelected={noTagsCategories.includes(category)}
+            handleTagToggle={handleTagToggle} handleCategoryNoTagsToggle={handleCategoryNoTagsToggle} />
+        ))}
       </div>
 
       {/* ヘルプテキスト */}
@@ -201,6 +91,124 @@ export default function TagFilter({
               ? '選択したタグのいずれかに一致する製品を表示'
               : '選択したタグすべてに一致する製品を表示'}
           </p>
+        </div>
+      )}
+    </div>
+  )
+}
+
+function FilterHeader({ operator, onOperatorChange, count, onClear }: Pick<TagFilterProps, 'operator' | 'onOperatorChange'> & {
+  count: number
+  onClear: () => void
+}) {
+  return (
+    <div className="flex items-center justify-between mb-4">
+      <h3 className="text-sm font-medium text-gray-900">タグで絞り込み</h3>
+      <div className="flex items-center space-x-2">
+        {/* AND/OR切り替え */}
+        <div className="flex items-center space-x-1 bg-gray-100 rounded-md p-1">
+          {(['OR', 'AND'] as const).map(value => (
+            <button
+              key={value}
+              onClick={() => onOperatorChange(value)}
+              className={`px-3 py-1 text-xs rounded ${
+                operator === value ? 'bg-white text-gray-900 shadow' : 'text-gray-600 hover:text-gray-900'
+              }`}
+            >
+              {value}
+            </button>
+          ))}
+        </div>
+        {count > 0 && (
+          <button onClick={onClear} className="px-3 py-1 text-xs bg-gray-100 text-gray-700 rounded hover:bg-gray-200 transition-colors">
+            クリア ({count})
+          </button>
+        )}
+      </div>
+    </div>
+  )
+}
+
+interface CategoryFilterProps {
+  category: string
+  catalog: ReturnType<typeof useTagCategories>
+  selectedTags: number[]
+  hasNoTagsSelected: boolean
+  handleTagToggle: (id: number) => void
+  handleCategoryNoTagsToggle: (category: string) => void
+}
+
+function CategoryFilter({ category, catalog, selectedTags, hasNoTagsSelected, handleTagToggle, handleCategoryNoTagsToggle }: CategoryFilterProps) {
+  const { getTagsByCategory, expandedCategories, toggleCategory } = catalog
+  const categoryTags = getTagsByCategory(category)
+  const isExpanded = expandedCategories.has(category)
+  const selectedCount = categoryTags.filter(tag => selectedTags.includes(tag.id)).length
+  return (
+    <div className="border-b border-gray-200 last:border-b-0 pb-3 last:pb-0">
+      <button
+        onClick={() => toggleCategory(category)}
+        className="w-full flex items-center justify-between text-left py-2 hover:bg-gray-50 rounded px-2"
+      >
+        <div className="flex items-center space-x-2">
+          <span className="text-sm font-medium text-gray-900">
+            {CATEGORY_LABELS[category] || category}
+          </span>
+          {hasNoTagsSelected && (
+            <span className="bg-yellow-100 text-yellow-800 text-xs px-2 py-0.5 rounded">
+              なし
+            </span>
+          )}
+          {selectedCount > 0 && !hasNoTagsSelected && (
+            <span className="bg-blue-100 text-blue-800 text-xs px-2 py-0.5 rounded">
+              {selectedCount}
+            </span>
+          )}
+        </div>
+        <svg
+          className={`w-4 h-4 text-gray-500 transition-transform ${
+            isExpanded ? 'transform rotate-180' : ''
+          }`}
+          fill="none"
+          stroke="currentColor"
+          viewBox="0 0 24 24"
+        >
+          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" />
+        </svg>
+      </button>
+
+      {isExpanded && (
+        <div className="mt-2 space-y-1 px-2">
+          {/* カテゴリ別「なし」オプション */}
+          <label className="flex items-center space-x-2 py-1 px-2 hover:bg-gray-50 rounded cursor-pointer border-b border-gray-100 mb-2 pb-2">
+            <input
+              type="checkbox"
+              checked={hasNoTagsSelected}
+              onChange={() => handleCategoryNoTagsToggle(category)}
+              className="h-4 w-4 text-yellow-600 focus:ring-yellow-500 border-gray-300 rounded"
+            />
+            <span className="text-sm text-gray-700 font-medium">なし</span>
+            <span className="text-xs text-gray-500">
+              （{CATEGORY_LABELS[category]}が未設定の製品）
+            </span>
+          </label>
+
+          {/* タグ一覧 */}
+          <div className={hasNoTagsSelected ? 'opacity-50 pointer-events-none' : ''}>
+            {categoryTags.map(tag => (
+              <label
+                key={tag.id}
+                className="flex items-center space-x-2 py-1 px-2 hover:bg-gray-50 rounded cursor-pointer"
+              >
+                <input
+                  type="checkbox"
+                  checked={selectedTags.includes(tag.id)}
+                  onChange={() => handleTagToggle(tag.id)}
+                  className="h-4 w-4 text-blue-600 focus:ring-blue-500 border-gray-300 rounded"
+                />
+                <span className="text-sm text-gray-700">{tag.name}</span>
+              </label>
+            ))}
+          </div>
         </div>
       )}
     </div>

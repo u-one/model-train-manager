@@ -1,13 +1,8 @@
 'use client'
 
-import { useState, useEffect } from 'react'
+import { useTagCategories, toggleTag } from '@/features/tags/ui'
 import { getCategoryLabel, getCategoryColor } from '@/constants/tags'
 import type { Tag } from '@/types/domain'
-
-interface TagCategory {
-  category: string
-  count: number
-}
 
 interface ProductFormTagSelectorProps {
   selectedTags: number[]
@@ -18,60 +13,8 @@ export default function ProductFormTagSelector({
   selectedTags,
   onTagsChange
 }: ProductFormTagSelectorProps) {
-  const [tags, setTags] = useState<Tag[]>([])
-  const [categories, setCategories] = useState<TagCategory[]>([])
-  const [loading, setLoading] = useState(true)
-  const [expandedCategories, setExpandedCategories] = useState<Set<string>>(new Set())
-
-  useEffect(() => {
-    fetchTags()
-  }, [])
-
-  const fetchTags = async () => {
-    setLoading(true)
-    try {
-      const response = await fetch('/api/tags?limit=1000')
-      if (!response.ok) {
-        throw new Error(`HTTP error! status: ${response.status}`)
-      }
-      const data = await response.json()
-      setTags(data.tags || [])
-      setCategories(data.categories || [])
-
-      // デフォルトで全カテゴリを展開
-      if (data.categories && data.categories.length > 0) {
-        setExpandedCategories(new Set(data.categories.map((c: TagCategory) => c.category)))
-      }
-    } catch (error) {
-      console.error('Failed to fetch tags:', error)
-      setTags([])
-      setCategories([])
-    } finally {
-      setLoading(false)
-    }
-  }
-
-  const handleTagToggle = (tagId: number) => {
-    if (selectedTags.includes(tagId)) {
-      onTagsChange(selectedTags.filter(id => id !== tagId))
-    } else {
-      onTagsChange([...selectedTags, tagId])
-    }
-  }
-
-  const toggleCategory = (category: string) => {
-    const newExpanded = new Set(expandedCategories)
-    if (newExpanded.has(category)) {
-      newExpanded.delete(category)
-    } else {
-      newExpanded.add(category)
-    }
-    setExpandedCategories(newExpanded)
-  }
-
-  const getTagsByCategory = (category: string) => {
-    return tags.filter(tag => tag.category === category)
-  }
+  const { tags, categories, loading, expandedCategories, toggleCategory, getTagsByCategory } = useTagCategories()
+  const handleTagToggle = (tagId: number) => onTagsChange(toggleTag(selectedTags, tagId))
 
   if (loading) {
     return (
@@ -119,62 +62,72 @@ export default function ProductFormTagSelector({
 
       {/* カテゴリ別タグ選択 */}
       <div className="border border-gray-300 rounded-md divide-y divide-gray-200">
-        {categories.map((categoryInfo) => {
-          const categoryTags = getTagsByCategory(categoryInfo.category)
-          const isExpanded = expandedCategories.has(categoryInfo.category)
-          const selectedCount = categoryTags.filter(tag => selectedTags.includes(tag.id)).length
-
-          return (
-            <div key={categoryInfo.category}>
-              <button
-                type="button"
-                onClick={() => toggleCategory(categoryInfo.category)}
-                className="w-full flex items-center justify-between px-4 py-2 hover:bg-gray-50"
-              >
-                <div className="flex items-center space-x-2">
-                  <span className="text-sm font-medium text-gray-900">
-                    {getCategoryLabel(categoryInfo.category)}
-                  </span>
-                  {selectedCount > 0 && (
-                    <span className="bg-blue-100 text-blue-800 text-xs px-2 py-0.5 rounded">
-                      {selectedCount}選択中
-                    </span>
-                  )}
-                </div>
-                <svg
-                  className={`w-4 h-4 text-gray-500 transition-transform ${
-                    isExpanded ? 'transform rotate-180' : ''
-                  }`}
-                  fill="none"
-                  stroke="currentColor"
-                  viewBox="0 0 24 24"
-                >
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" />
-                </svg>
-              </button>
-
-              {isExpanded && (
-                <div className="px-4 py-2 bg-gray-50 grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-2">
-                  {categoryTags.map(tag => (
-                    <label
-                      key={tag.id}
-                      className="flex items-center space-x-2 py-1 px-2 hover:bg-white rounded cursor-pointer text-sm"
-                    >
-                      <input
-                        type="checkbox"
-                        checked={selectedTags.includes(tag.id)}
-                        onChange={() => handleTagToggle(tag.id)}
-                        className="h-4 w-4 text-blue-600 focus:ring-blue-500 border-gray-300 rounded"
-                      />
-                      <span className="text-gray-700">{tag.name}</span>
-                    </label>
-                  ))}
-                </div>
-              )}
-            </div>
-          )
-        })}
+        {categories.map(({ category }) => (
+          <TagCategory key={category} category={category} categoryTags={getTagsByCategory(category)}
+            selectedTags={selectedTags} handleTagToggle={handleTagToggle}
+            isExpanded={expandedCategories.has(category)} onToggle={() => toggleCategory(category)} />
+        ))}
       </div>
+    </div>
+  )
+}
+
+function TagCategory({ category, categoryTags, selectedTags, handleTagToggle, isExpanded, onToggle }: {
+  category: string
+  categoryTags: Tag[]
+  selectedTags: number[]
+  handleTagToggle: (id: number) => void
+  isExpanded: boolean
+  onToggle: () => void
+}) {
+  const selectedCount = categoryTags.filter(tag => selectedTags.includes(tag.id)).length
+  return (
+    <div>
+      <button
+        type="button"
+        onClick={onToggle}
+        className="w-full flex items-center justify-between px-4 py-2 hover:bg-gray-50"
+      >
+        <div className="flex items-center space-x-2">
+          <span className="text-sm font-medium text-gray-900">
+            {getCategoryLabel(category)}
+          </span>
+          {selectedCount > 0 && (
+            <span className="bg-blue-100 text-blue-800 text-xs px-2 py-0.5 rounded">
+              {selectedCount}選択中
+            </span>
+          )}
+        </div>
+        <svg
+          className={`w-4 h-4 text-gray-500 transition-transform ${
+            isExpanded ? 'transform rotate-180' : ''
+          }`}
+          fill="none"
+          stroke="currentColor"
+          viewBox="0 0 24 24"
+        >
+          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" />
+        </svg>
+      </button>
+
+      {isExpanded && (
+        <div className="px-4 py-2 bg-gray-50 grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-2">
+          {categoryTags.map(tag => (
+            <label
+              key={tag.id}
+              className="flex items-center space-x-2 py-1 px-2 hover:bg-white rounded cursor-pointer text-sm"
+            >
+              <input
+                type="checkbox"
+                checked={selectedTags.includes(tag.id)}
+                onChange={() => handleTagToggle(tag.id)}
+                className="h-4 w-4 text-blue-600 focus:ring-blue-500 border-gray-300 rounded"
+              />
+              <span className="text-gray-700">{tag.name}</span>
+            </label>
+          ))}
+        </div>
+      )}
     </div>
   )
 }

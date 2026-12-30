@@ -71,7 +71,7 @@ it('管理者の製品削除は確認後だけ送信し、失敗時は再操作�
   expect(request).toHaveBeenCalledTimes(2)
   fireEvent.click(button)
   await waitFor(() => expect(button).toBeEnabled())
-  expect(request).toHaveBeenLastCalledWith('/api/products/1', { method: 'DELETE' })
+  expect(request).toHaveBeenLastCalledWith('/api/products/1', { method: 'DELETE', signal: expect.any(AbortSignal) })
   expect(alert).toHaveBeenCalledWith('削除に失敗しました')
   expect(router.push).not.toHaveBeenCalled()
 })
@@ -100,7 +100,7 @@ it('独立車両の詳細と0円を表示し、整備記録も削除すること
   expect(router.push).toHaveBeenCalledWith('/products/new?fromIndependent=2')
   fireEvent.click(screen.getByText('削除'))
   expect(confirm).toHaveBeenCalledWith(expect.stringContaining('整備記録'))
-  expect(request).toHaveBeenLastCalledWith('/api/owned-vehicles/2', { method: 'DELETE' })
+  expect(request).toHaveBeenLastCalledWith('/api/owned-vehicles/2', { method: 'DELETE', signal: expect.any(AbortSignal) })
   await waitFor(() => expect(router.push).toHaveBeenCalledWith('/owned-vehicles'))
 })
 
