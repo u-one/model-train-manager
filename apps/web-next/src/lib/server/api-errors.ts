@@ -25,6 +25,13 @@ export class ApiError extends Error {
   }
 }
 
+const prismaErrors = new Map<string, Parameters<typeof apiErrorJson>>([
+  ['P2002', ['同じ値が既に登録されています', 409, 'CONFLICT']],
+  ['P2025', ['対象が見つかりません', 404, 'NOT_FOUND']],
+  ['P2003', ['関連データが残っているため処理できません', 409, 'CONFLICT']],
+  ['P2000', ['入力値が保存可能な長さを超えています', 400, 'VALIDATION_ERROR']]
+])
+
 export function apiErrorResponse(error: unknown, fallbackMessage: string) {
   if (error instanceof AuthorizationError) {
     return apiErrorJson(error.message, error.status, error.status === 401 ? 'UNAUTHENTICATED' : 'FORBIDDEN')
@@ -39,18 +46,8 @@ export function apiErrorResponse(error: unknown, fallbackMessage: string) {
     return apiErrorJson('JSON形式が正しくありません', 400, 'VALIDATION_ERROR')
   }
   if (error instanceof Prisma.PrismaClientKnownRequestError) {
-    if (error.code === 'P2002') {
-      return apiErrorJson('同じ値が既に登録されています', 409, 'CONFLICT')
-    }
-    if (error.code === 'P2025') {
-      return apiErrorJson('対象が見つかりません', 404, 'NOT_FOUND')
-    }
-    if (error.code === 'P2003') {
-      return apiErrorJson('関連データが残っているため処理できません', 409, 'CONFLICT')
-    }
-    if (error.code === 'P2000') {
-      return apiErrorJson('入力値が保存可能な長さを超えています', 400, 'VALIDATION_ERROR')
-    }
+    const mapped = prismaErrors.get(error.code)
+    if (mapped) return apiErrorJson(...mapped)
   }
   console.error(fallbackMessage, error)
   return apiErrorJson(fallbackMessage, 500, 'INTERNAL_ERROR')

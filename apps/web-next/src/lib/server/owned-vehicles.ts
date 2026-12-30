@@ -95,7 +95,7 @@ export async function updateOwnedVehicle(vehicleId: number, input: OwnedVehicleI
       imageUrls: mapped.imageUrls
     }
 
-    await tx.ownedVehicle.update({ where: { id: vehicleId }, data })
+    await tx.ownedVehicle.update({ where: { id: vehicleId, userId }, data })
     if (independentVehicle) {
       await tx.independentVehicle.upsert({
         where: { ownedVehicleId: vehicleId },
@@ -103,9 +103,9 @@ export async function updateOwnedVehicle(vehicleId: number, input: OwnedVehicleI
         update: independentVehicle
       })
     } else {
-      await tx.independentVehicle.deleteMany({ where: { ownedVehicleId: vehicleId } })
+      await tx.independentVehicle.deleteMany({ where: { ownedVehicleId: vehicleId, ownedVehicle: { userId } } })
     }
-    return tx.ownedVehicle.findUniqueOrThrow({ where: { id: vehicleId }, include: ownedVehicleInclude })
+    return tx.ownedVehicle.findUniqueOrThrow({ where: { id: vehicleId, userId }, include: ownedVehicleInclude })
   })
 }
 

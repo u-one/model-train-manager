@@ -10,6 +10,12 @@ type RouteParams = {
   }>
 }
 
+const tagIdSchema = z.number().int().positive()
+const replaceTagsSchema = z.object({
+  tagIds: z.array(tagIdSchema).max(100).refine(ids => new Set(ids).size === ids.length)
+}).strict()
+const addTagSchema = z.object({ tagId: tagIdSchema }).strict()
+
 // 製品のタグ一覧取得
 export async function GET(request: NextRequest, { params }: RouteParams) {
   try {
@@ -56,10 +62,7 @@ export async function PUT(request: NextRequest, { params }: RouteParams) {
     const { id: idStr } = await params
     const id = Number(idStr)
     if (!Number.isSafeInteger(id) || id < 1) return apiErrorJson('製品IDが不正です', 400, 'VALIDATION_ERROR')
-    const inputSchema = z.object({ tagIds: z.array(z.number().int().positive()).max(100).refine(ids => new Set(ids).size === ids.length) }).strict()
-    const parsed = inputSchema.safeParse(await request.json())
-    if (!parsed.success) return apiErrorResponse(parsed.error, 'タグIDを確認してください')
-    const { tagIds } = parsed.data
+    const { tagIds } = replaceTagsSchema.parse(await request.json())
 
     // 製品が存在するか確認
     const product = await prisma.product.findUnique({
@@ -120,10 +123,7 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
     const { id: idStr } = await params
     const id = Number(idStr)
     if (!Number.isSafeInteger(id) || id < 1) return apiErrorJson('製品IDが不正です', 400, 'VALIDATION_ERROR')
-    const inputSchema = z.object({ tagId: z.number().int().positive() }).strict()
-    const parsed = inputSchema.safeParse(await request.json())
-    if (!parsed.success) return apiErrorResponse(parsed.error, 'タグIDを確認してください')
-    const { tagId } = parsed.data
+    const { tagId } = addTagSchema.parse(await request.json())
 
     // 製品が存在するか確認
     const product = await prisma.product.findUnique({

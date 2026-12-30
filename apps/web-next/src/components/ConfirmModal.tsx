@@ -20,7 +20,7 @@ export default function ConfirmModal({
   title,
   message,
   confirmText,
-  confirmPlaceholder,
+  confirmPlaceholder = confirmText,
   onConfirm,
   onCancel,
   confirmButtonText = '実行',
@@ -74,11 +74,7 @@ export default function ConfirmModal({
         </h2>
 
         <div className="mb-4 space-y-2">
-          {typeof message === 'string' ? (
-            <p className="text-gray-700">{message}</p>
-          ) : (
-            message
-          )}
+          <ConfirmationMessage message={message} />
         </div>
 
         <div className="mb-4">
@@ -89,7 +85,7 @@ export default function ConfirmModal({
             type="text"
             value={inputText}
             onChange={(e) => setInputText(e.target.value)}
-            placeholder={confirmPlaceholder || confirmText}
+            placeholder={confirmPlaceholder}
             className={`w-full border border-gray-300 rounded px-3 py-2 ${styles.focusRing}`}
             disabled={isProcessing}
           />
@@ -114,4 +110,8 @@ export default function ConfirmModal({
       </div>
     </div>
   )
+}
+
+function ConfirmationMessage({ message }: Pick<ConfirmModalProps, 'message'>) {
+  return typeof message === 'string' ? <p className="text-gray-700">{message}</p> : message
 }

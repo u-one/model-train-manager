@@ -43,6 +43,8 @@ describe.each([
     fireEvent.click(filtered[2])
     fireEvent.click(screen.getByText(/選択項目を削除/))
     expect(screen.getByRole('textbox')).toBeDisabled()
+    expect(screen.getByRole('dialog')).toHaveTextContent('選択した1件')
+    expect(screen.getByRole('dialog')).toHaveTextContent('この操作は取り消せません')
     fireEvent.click(screen.getByText('削除実行'))
     expect(request).toHaveBeenCalledWith('/api/admin/' + path, expect.objectContaining({
       method: 'DELETE', body: JSON.stringify({ [field]: [6] })
@@ -77,6 +79,7 @@ describe.each([
     fireEvent.click(screen.getByText('キャンセル'))
     fireEvent.click(screen.getByText('全削除'))
     expect(screen.getByText('全削除実行')).toBeDisabled()
+    expect(screen.getByText(/全ユーザーの保有車両と整備記録をすべて削除/)).toBeVisible()
     expect(request).toHaveBeenCalledTimes(1)
     fireEvent.change(screen.getByPlaceholderText('全削除'), { target: { value: '全削除' } })
     fireEvent.click(screen.getByText('全削除実行'))

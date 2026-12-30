@@ -42,10 +42,7 @@ export function productInputToCreateData(input: ProductInput) {
     parentCode: input.parentCode || null,
     type: input.type,
     name: input.name,
-    releaseYear: input.releaseYear ?? null,
-    priceExcludingTax: input.priceExcludingTax ?? null,
-    priceIncludingTax: input.priceIncludingTax ?? null,
-    janCode: input.janCode || null,
+    ...productPricing(input),
     description: input.description || null,
     vehicleCount: input.vehicleCount ?? 1,
     url: input.url || null,
@@ -56,4 +53,13 @@ export function productInputToCreateData(input: ProductInput) {
 
 export function productInputToUpdateData(input: ProductInput) {
   return productInputToCreateData(input)
+}
+
+function productPricing(input: ProductInput) {
+  return {
+    releaseYear: input.releaseYear ?? null,
+    priceExcludingTax: input.priceExcludingTax ?? null,
+    priceIncludingTax: input.priceIncludingTax ?? null,
+    janCode: input.janCode || null,
+  }
 }

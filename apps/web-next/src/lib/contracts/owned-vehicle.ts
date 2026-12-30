@@ -49,15 +49,21 @@ export function ownedVehicleInputToData(input: OwnedVehicleInput, userId: number
     userId,
     managementId: input.managementId ?? '',
     productId: input.vehicleType === 'PRODUCT' ? input.productId ?? null : null,
-    purchaseDate: input.purchaseDate ? new Date(`${input.purchaseDate}T00:00:00.000Z`) : null,
-    purchasePriceExcludingTax: input.purchasePriceExcludingTax ?? null,
-    purchasePriceIncludingTax: input.purchasePriceIncludingTax ?? null,
-    purchaseStore: input.purchaseStore || null,
-    purchaseCondition: input.purchaseCondition ?? null,
+    ...purchaseData(input),
     currentStatus: input.currentStatus,
     storageCondition: input.storageCondition,
     maintenanceNotes: input.maintenanceNotes || null,
     notes: input.notes || null,
     imageUrls: input.imageUrls ?? []
+  }
+}
+
+function purchaseData(input: OwnedVehicleInput) {
+  return {
+    purchaseDate: input.purchaseDate ? new Date(`${input.purchaseDate}T00:00:00.000Z`) : null,
+    purchasePriceExcludingTax: input.purchasePriceExcludingTax ?? null,
+    purchasePriceIncludingTax: input.purchasePriceIncludingTax ?? null,
+    purchaseStore: input.purchaseStore || null,
+    purchaseCondition: input.purchaseCondition ?? null,
   }
 }

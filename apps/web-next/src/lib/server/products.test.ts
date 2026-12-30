@@ -31,13 +31,15 @@ vi.mock('@/lib/prisma', () => {
 function vehicle(id: number, independent: Record<string, unknown> | null) {
   return {
     id,
-    independentVehicle: independent && { name: `車両${id}`, vehicleType: null, description: null, ...independent },
+    independentVehicle: independent && { id: id + 10, ownedVehicleId: id, updatedAt: new Date(id), name: `車両${id}`, vehicleType: null, description: null, ...independent },
   }
 }
 
 describe('convertIndependentVehiclesToProducts', () => {
   beforeEach(() => {
     vi.clearAllMocks()
+    m.ownedUpdateMany.mockImplementation(({ where }) => ({ count: where.id.in.length }))
+    m.independentDeleteMany.mockImplementation(({ where }) => ({ count: where.OR.length }))
     m.productCreate.mockResolvedValue({ id: 900 })
     m.setComponentDeleteMany.mockResolvedValue({})
   })
@@ -52,8 +54,14 @@ describe('convertIndependentVehiclesToProducts', () => {
     const result = await convertIndependentVehiclesToProducts([1, 2], 7)
 
     expect(m.productCreate).toHaveBeenCalledTimes(1)
-    expect(m.ownedUpdateMany).toHaveBeenCalledWith({ where: { id: { in: [1, 2] } }, data: { productId: 900 } })
-    expect(m.independentDeleteMany).toHaveBeenCalledWith({ where: { ownedVehicleId: { in: [1, 2] } } })
+    expect(m.ownedUpdateMany).toHaveBeenCalledWith({ where: { userId: 7, id: { in: [1, 2] } }, data: { productId: 900 } })
+    expect(m.independentDeleteMany).toHaveBeenCalledWith({ where: {
+      ownedVehicle: { userId: 7 },
+      OR: [
+        { id: 11, ownedVehicleId: 1, updatedAt: new Date(1) },
+        { id: 12, ownedVehicleId: 2, updatedAt: new Date(2) }
+      ]
+    } })
     expect(result).toEqual({ createdProductCount: 1, linkedExistingProductCount: 0, convertedVehicleCount: 2, skipped: [] })
   })
 
@@ -64,7 +72,7 @@ describe('convertIndependentVehiclesToProducts', () => {
     const result = await convertIndependentVehiclesToProducts([1], 7)
 
     expect(m.productCreate).not.toHaveBeenCalled()
-    expect(m.ownedUpdateMany).toHaveBeenCalledWith({ where: { id: { in: [1] } }, data: { productId: 55 } })
+    expect(m.ownedUpdateMany).toHaveBeenCalledWith({ where: { userId: 7, id: { in: [1] } }, data: { productId: 55 } })
     expect(result.linkedExistingProductCount).toBe(1)
   })
 
@@ -95,6 +103,15 @@ describe('convertIndependentVehiclesToProducts', () => {
     m.ownedFindMany.mockResolvedValue([vehicle(1, { brand: 'KATO', productCode: 'A' })])
 
     await expect(convertIndependentVehiclesToProducts([1, 2], 7)).rejects.toBeInstanceOf(ApiError)
-    expect(m.ownedFindMany).toHaveBeenCalledWith(expect.objectContaining({ where: { id: { in: [1, 2] }, userId: 7 } }))
+    expect(m.ownedFindMany).toHaveBeenCalledWith(expect.objectContaining({ where: { userId: 7, id: { in: [1, 2] } } }))
+  })
+
+  it('変換途中で対象が変わったグループを成功数に含めない', async () => {
+    m.ownedFindMany.mockResolvedValue([vehicle(1, { brand: 'KATO', productCode: '01' })])
+    m.productFindMany.mockResolvedValue([{ id: 55 }])
+    m.independentDeleteMany.mockResolvedValueOnce({ count: 0 })
+    const result = await convertIndependentVehiclesToProducts([1], 7)
+    expect(result.convertedVehicleCount).toBe(0)
+    expect(result.skipped).toEqual([{ ownedVehicleId: 1, reason: '変換に失敗しました' }])
   })
 })

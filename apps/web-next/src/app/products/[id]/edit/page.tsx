@@ -4,6 +4,7 @@ import { use, useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
+import { editProductValues } from '@/features/products/ui'
 import ProductFormFields from '@/components/products/ProductFormFields'
 import { productFormSchema, type ProductFormData } from '@/lib/validations/product'
 import type { ProductApiOutput } from '@/lib/contracts/api'
@@ -26,6 +27,7 @@ export default function EditProductPage({ params }: { params: Promise<{ id: stri
     async function loadProduct() {
       try {
         const response = await fetch(`/api/products/${id}`)
+        if (cancelled) return
         if (!response.ok) {
           router.push('/products')
           return
@@ -35,26 +37,9 @@ export default function EditProductPage({ params }: { params: Promise<{ id: stri
         setProduct(data)
         setImageUrls(data.imageUrls ?? [])
         setSelectedTags(data.productTags?.map(productTag => productTag.tagId) ?? [])
-        form.reset({
-          brand: data.brand,
-          productCode: data.productCode ?? '',
-          parentCode: data.parentCode ?? '',
-          name: data.name,
-          type: data.type,
-          releaseYear: data.releaseYear ?? undefined,
-          priceExcludingTax: data.priceExcludingTax ?? undefined,
-          priceIncludingTax: data.priceIncludingTax ?? undefined,
-          description: data.description ?? '',
-          imageUrls: data.imageUrls ?? [],
-          realVehicles: (data.realVehicles ?? []).map(vehicle => ({
-            vehicleType: vehicle.vehicleType ?? '',
-            company: vehicle.company ?? '',
-            manufacturingYear: vehicle.manufacturingYear ?? '',
-            operationLine: vehicle.operationLine ?? '',
-            notes: vehicle.notes ?? ''
-          }))
-        })
+        form.reset(editProductValues(data))
       } catch (error) {
+        if (cancelled) return
         console.error('Failed to fetch product:', error)
         router.push('/products')
       } finally {

@@ -26,8 +26,9 @@ export default function ProductResults({ products, viewMode, refresh }: Props) {
     router.push(`/products/${productId}`)
   }
 
+  const allSelected = products.every(product => selectedIds.has(product.id))
   const handleSelectAll = () => {
-    if (products.every(product => selectedIds.has(product.id))) {
+    if (allSelected) {
       setSelectedIds(new Set())
     } else {
       setSelectedIds(new Set(products.map(p => p.id)))
@@ -61,7 +62,7 @@ export default function ProductResults({ products, viewMode, refresh }: Props) {
             <label className="flex items-center space-x-2 cursor-pointer">
               <input
                 type="checkbox"
-                checked={products.every(product => selectedIds.has(product.id)) && products.length > 0}
+                checked={allSelected}
                 onChange={handleSelectAll}
                 className="h-4 w-4 text-blue-600 focus:ring-blue-500 border-gray-300 rounded"
               />

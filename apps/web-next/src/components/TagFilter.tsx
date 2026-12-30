@@ -1,12 +1,6 @@
 'use client'
 
-import { useState, useEffect } from 'react'
-import type { Tag } from '@/types/domain'
-
-interface TagCategory {
-  category: string
-  count: number
-}
+import { useTagCategories, toggleTag } from '@/features/tags/ui'
 
 interface TagFilterProps {
   selectedTags: number[]
@@ -32,39 +26,7 @@ export default function TagFilter({
   onOperatorChange,
   onNoTagsCategoriesChange
 }: TagFilterProps) {
-  const [tags, setTags] = useState<Tag[]>([])
-  const [categories, setCategories] = useState<TagCategory[]>([])
-  const [loading, setLoading] = useState(true)
-  const [expandedCategories, setExpandedCategories] = useState<Set<string>>(new Set())
-
-  useEffect(() => {
-    fetchTags()
-  }, [])
-
-  const fetchTags = async () => {
-    setLoading(true)
-    try {
-      const response = await fetch('/api/tags?limit=1000')
-      if (!response.ok) {
-        throw new Error(`HTTP error! status: ${response.status}`)
-      }
-      const data = await response.json()
-      setTags(data.tags || [])
-      setCategories(data.categories || [])
-
-      // デフォルトで全カテゴリを展開
-      if (data.categories && data.categories.length > 0) {
-        setExpandedCategories(new Set(data.categories.map((c: TagCategory) => c.category)))
-      }
-    } catch (error) {
-      console.error('Failed to fetch tags:', error)
-      setTags([])
-      setCategories([])
-    } finally {
-      setLoading(false)
-    }
-  }
-
+  const { tags, categories, loading, expandedCategories, toggleCategory, getTagsByCategory } = useTagCategories()
   const handleTagToggle = (tagId: number) => {
     // 該当タグのカテゴリを取得
     const tag = tags.find(t => t.id === tagId)
@@ -73,11 +35,7 @@ export default function TagFilter({
       onNoTagsCategoriesChange(noTagsCategories.filter(cat => cat !== tag.category))
     }
 
-    if (selectedTags.includes(tagId)) {
-      onTagsChange(selectedTags.filter(id => id !== tagId))
-    } else {
-      onTagsChange([...selectedTags, tagId])
-    }
+    onTagsChange(toggleTag(selectedTags, tagId))
   }
 
   const handleClearAll = () => {
@@ -95,20 +53,6 @@ export default function TagFilter({
       const categoryTagIds = tags.filter(tag => tag.category === category).map(tag => tag.id)
       onTagsChange(selectedTags.filter(tagId => !categoryTagIds.includes(tagId)))
     }
-  }
-
-  const toggleCategory = (category: string) => {
-    const newExpanded = new Set(expandedCategories)
-    if (newExpanded.has(category)) {
-      newExpanded.delete(category)
-    } else {
-      newExpanded.add(category)
-    }
-    setExpandedCategories(newExpanded)
-  }
-
-  const getTagsByCategory = (category: string) => {
-    return tags.filter(tag => tag.category === category)
   }
 
   if (loading) {

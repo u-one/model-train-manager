@@ -1,4 +1,5 @@
 import type { ProductFormData } from '@/lib/validations/product'
+import { optionalText, optionalInteger } from './values'
 
 export function productFormToApiInput(
   data: ProductFormData,
@@ -7,23 +8,23 @@ export function productFormToApiInput(
   const realVehicles = (data.realVehicles ?? [])
     .filter(vehicle => Object.values(vehicle).some(value => Boolean(value?.trim())))
     .map(vehicle => ({
-      vehicleType: vehicle.vehicleType?.trim() || null,
-      company: vehicle.company?.trim() || null,
-      manufacturingYear: vehicle.manufacturingYear?.trim() || null,
-      operationLine: vehicle.operationLine?.trim() || null,
-      notes: vehicle.notes?.trim() || null
+      vehicleType: optionalText(vehicle.vehicleType),
+      company: optionalText(vehicle.company),
+      manufacturingYear: optionalText(vehicle.manufacturingYear),
+      operationLine: optionalText(vehicle.operationLine),
+      notes: optionalText(vehicle.notes)
     }))
 
   return {
     brand: data.brand.trim(),
-    productCode: data.productCode?.trim() || null,
-    parentCode: data.parentCode?.trim() || null,
+    productCode: optionalText(data.productCode),
+    parentCode: optionalText(data.parentCode),
     name: data.name.trim(),
     type: data.type,
-    releaseYear: Number.isInteger(data.releaseYear) ? data.releaseYear : null,
-    priceExcludingTax: Number.isInteger(data.priceExcludingTax) ? data.priceExcludingTax : null,
-    priceIncludingTax: Number.isInteger(data.priceIncludingTax) ? data.priceIncludingTax : null,
-    description: data.description?.trim() || null,
+    releaseYear: optionalInteger(data.releaseYear),
+    priceExcludingTax: optionalInteger(data.priceExcludingTax),
+    priceIncludingTax: optionalInteger(data.priceIncludingTax),
+    description: optionalText(data.description),
     imageUrls: [...options.imageUrls],
     realVehicles,
     tagIds: [...new Set(options.tagIds)],

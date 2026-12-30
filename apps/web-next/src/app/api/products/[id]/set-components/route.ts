@@ -75,8 +75,7 @@ export async function POST(
     const resolvedParams = await params
     const productId = Number(resolvedParams.id)
     if (!Number.isSafeInteger(productId) || productId < 1) return apiErrorJson('製品IDが不正です', 400, 'VALIDATION_ERROR')
-    const requestData = componentInputSchema.safeParse(await request.json())
-    if (!requestData.success) return apiErrorResponse(requestData.error, '構成製品の入力値を確認してください')
+    const { componentData } = componentInputSchema.parse(await request.json())
 
     // 指定された製品がセットかどうか確認
     const setProduct = await prisma.product.findUnique({
@@ -89,14 +88,13 @@ export async function POST(
     }
 
     // 構成車両を作成（parentCodeを設定）
-    const parsed = productInputSchema.safeParse({
-      ...requestData.data.componentData,
+    const input = productInputSchema.parse({
+      ...componentData,
       type: PRODUCT_TYPE_SET_SINGLE,
       parentCode: setProduct.productCode,
       setProductIds: [productId]
     })
-    if (!parsed.success) return apiErrorResponse(parsed.error, '構成製品の入力値を確認してください')
-    const component = await createProduct(parsed.data, user.id)
+    const component = await createProduct(input, user.id)
 
     return NextResponse.json(component, { status: 201 })
   } catch (error) {

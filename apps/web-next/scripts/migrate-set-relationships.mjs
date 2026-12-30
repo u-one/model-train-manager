@@ -63,10 +63,10 @@ try {
       ownedUnresolved.push({ ownedVehicleId: child.id, userId: child.userId, productId: child.productId, reason: 'missing_parent_code_or_legacy_marker' })
       continue
     }
+    const childBrand = child.product?.brand?.toLocaleLowerCase()
     const matchingParents = setOwners.filter(parent => {
       const parentCode = parent.product?.productCode?.toLocaleLowerCase()
       const parentBrand = parent.product?.brand?.toLocaleLowerCase()
-      const childBrand = child.product?.brand?.toLocaleLowerCase()
       if (parent.userId !== child.userId || parentCode !== childParentCode || parentBrand !== childBrand) return false
       const marker = `セット「${parent.product?.name ?? ''}」(管理ID: ${parent.managementId})`
       return child.notes.includes(marker)

@@ -7,35 +7,31 @@ import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import AuthGuard from '@/components/AuthGuard'
 import OwnedVehicleFormFields, { type VehicleProductOption } from '@/components/owned-vehicles/OwnedVehicleFormFields'
-import { ownedVehicleFormSchema, type OwnedVehicleFormData } from '@/lib/validations/owned-vehicle'
+import { defaultOwnedVehicleValues, ownedVehicleFormSchema, type OwnedVehicleFormData } from '@/lib/validations/owned-vehicle'
 import type { OwnedVehicleApiOutput } from '@/lib/contracts/api'
-import { ownedVehicleFormToApiInput } from '@/lib/forms/owned-vehicle'
-import { getApiErrorMessage } from '@/lib/forms/api-error'
+import { editVehicleValues, vehicleIdentity, useVehicleUpdate } from '@/features/owned-vehicles/ui'
 
 export default function EditOwnedVehiclePage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = use(params)
   const { data: session, status } = useSession()
+  return <VehicleEditor key={JSON.stringify([id, session?.user?.email])} id={id} status={status} />
+}
+
+function VehicleEditor({ id, status }: { id: string; status: 'loading' | 'authenticated' | 'unauthenticated' }) {
   const router = useRouter()
-  const [isSubmitting, setIsSubmitting] = useState(false)
   const [loading, setLoading] = useState(true)
   const [vehicle, setVehicle] = useState<OwnedVehicleApiOutput | null>(null)
   const [products, setProducts] = useState<VehicleProductOption[]>([])
   const [imageUrls, setImageUrls] = useState<string[]>([])
   const form = useForm<OwnedVehicleFormData>({
     resolver: zodResolver(ownedVehicleFormSchema),
-    defaultValues: {
-      managementId: '', vehicleType: 'PRODUCT', productId: undefined, productBrand: '', productCode: '',
-      independentVehicle: { name: '', brand: '', vehicleType: '', description: '' },
-      currentStatus: 'NORMAL', storageCondition: 'WITH_CASE', purchaseDate: '',
-      purchasePriceExcludingTax: undefined, purchasePriceIncludingTax: undefined,
-      purchaseStore: '', purchaseCondition: undefined, notes: '', maintenanceNotes: ''
-    }
+    defaultValues: defaultOwnedVehicleValues
   })
-  const { reset } = form
+  const { reset, formState: { isSubmitting } } = form
 
   useEffect(() => {
     if (status === 'loading') return
-    if (!session) {
+    if (status === 'unauthenticated') {
       router.push('/auth/signin')
       return
     }
@@ -46,39 +42,22 @@ export default function EditOwnedVehiclePage({ params }: { params: Promise<{ id:
           fetch(`/api/owned-vehicles/${id}`),
           fetch('/api/products?limit=1000')
         ])
-        if (vehicleResponse.status === 401) { router.push('/auth/signin'); return }
-        if (vehicleResponse.status === 404 || !vehicleResponse.ok) { router.push('/owned-vehicles'); return }
+        if (cancelled) return
+        if (!vehicleResponse.ok) {
+          router.push(vehicleResponse.status === 401 ? '/auth/signin' : '/owned-vehicles')
+          return
+        }
         const [vehicleData, productsData] = await Promise.all([
           vehicleResponse.json() as Promise<OwnedVehicleApiOutput>,
-          productsResponse.ok ? productsResponse.json() : Promise.resolve({ products: [] })
+          readProductOptions(productsResponse)
         ])
         if (cancelled) return
         setVehicle(vehicleData)
         setImageUrls(vehicleData.imageUrls ?? [])
-        setProducts(productsData.products ?? [])
-        reset({
-          managementId: vehicleData.managementId,
-          vehicleType: vehicleData.product ? 'PRODUCT' : 'INDEPENDENT',
-          productId: vehicleData.productId ?? vehicleData.product?.id ?? undefined,
-          productBrand: '',
-          productCode: '',
-          independentVehicle: vehicleData.independentVehicle ? {
-            name: vehicleData.independentVehicle.name,
-            brand: vehicleData.independentVehicle.brand ?? '',
-            vehicleType: vehicleData.independentVehicle.vehicleType ?? '',
-            description: vehicleData.independentVehicle.description ?? ''
-          } : { name: '', brand: '', vehicleType: '', description: '' },
-          currentStatus: vehicleData.currentStatus,
-          storageCondition: vehicleData.storageCondition,
-          purchaseDate: vehicleData.purchaseDate?.slice(0, 10) ?? '',
-          purchasePriceExcludingTax: vehicleData.purchasePriceExcludingTax ?? undefined,
-          purchasePriceIncludingTax: vehicleData.purchasePriceIncludingTax ?? undefined,
-          purchaseStore: vehicleData.purchaseStore ?? '',
-          purchaseCondition: vehicleData.purchaseCondition ?? undefined,
-          notes: vehicleData.notes ?? '',
-          maintenanceNotes: vehicleData.maintenanceNotes ?? ''
-        })
+        setProducts(productsData)
+        reset(editVehicleValues(vehicleData))
       } catch (error) {
+        if (cancelled) return
         console.error('Failed to fetch owned vehicle:', error)
         router.push('/owned-vehicles')
       } finally {
@@ -87,32 +66,13 @@ export default function EditOwnedVehiclePage({ params }: { params: Promise<{ id:
     }
     void loadData()
     return () => { cancelled = true }
-  }, [id, reset, router, session, status])
+  }, [id, reset, router, status])
 
-  const onSubmit = async (data: OwnedVehicleFormData) => {
-    setIsSubmitting(true)
-    try {
-      const response = await fetch(`/api/owned-vehicles/${id}`, {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(ownedVehicleFormToApiInput(data, imageUrls))
-      })
-      if (!response.ok) {
-        alert(await getApiErrorMessage(response, '保有車両の更新に失敗しました'))
-        return
-      }
-      router.push(`/owned-vehicles/${id}`)
-    } catch (error) {
-      console.error('Owned vehicle update failed:', error)
-      alert('保有車両の更新に失敗しました')
-    } finally {
-      setIsSubmitting(false)
-    }
-  }
+  const onSubmit = useVehicleUpdate(id, imageUrls)
 
   if (status === 'loading' || loading) return <AuthGuard requireAuth><div className="container mx-auto px-4 py-8"><div className="animate-spin rounded-full h-32 w-32 border-b-2 border-blue-600 mx-auto" /></div></AuthGuard>
-  if (!session || !vehicle) return null
-  const vehicleName = vehicle.product?.name || vehicle.independentVehicle?.name || '名称未設定'
+  if (status !== 'authenticated' || !vehicle) return null
+  const { vehicleName } = vehicleIdentity(vehicle)
 
   return (
     <AuthGuard requireAuth>
@@ -134,4 +94,9 @@ export default function EditOwnedVehiclePage({ params }: { params: Promise<{ id:
       </div>
     </AuthGuard>
   )
+}
+
+async function readProductOptions(response: Response): Promise<VehicleProductOption[]> {
+  if (!response.ok) return []
+  return (await response.json()).products ?? []
 }

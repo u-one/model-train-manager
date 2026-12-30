@@ -17,6 +17,9 @@ export default function SignIn() {
   const [error, setError] = useState('')
   const [success, setSuccess] = useState('')
   const router = useRouter()
+  const busy = isLoading || isRegistering
+  const login = formMode === 'login'
+  const title = login ? 'ログイン' : 'ユーザー登録'
 
   useEffect(() => {
     // 既にログインしている場合はダッシュボードにリダイレクト
@@ -118,24 +121,14 @@ export default function SignIn() {
           <div className="space-y-6">
             <div>
               <h2 className="text-2xl font-bold text-center text-gray-900 mb-6">
-                {formMode === 'login' ? 'ログイン' : 'ユーザー登録'}
+                {title}
               </h2>
 
-              {/* エラー・成功メッセージ */}
-              {error && (
-                <div className="mb-4 p-3 bg-red-100 border border-red-400 text-red-700 rounded">
-                  {error}
-                </div>
-              )}
-              {success && (
-                <div className="mb-4 p-3 bg-green-100 border border-green-400 text-green-700 rounded">
-                  {success}
-                </div>
-              )}
+              <AuthMessages error={error} success={success} />
 
               {/* ID/パスワード認証フォーム */}
-              <form onSubmit={formMode === 'login' ? handleCredentialsSignIn : handleRegister} className="space-y-4 mb-6">
-                {formMode === 'register' && (
+              <form onSubmit={login ? handleCredentialsSignIn : handleRegister} className="space-y-4 mb-6">
+                {!login && (
                   <Input
                     id="name"
                     name="name"
@@ -143,7 +136,7 @@ export default function SignIn() {
                     label="名前"
                     value={formData.name}
                     onChange={handleInputChange}
-                    required={formMode === 'register'}
+                    required
                     placeholder="山田太郎"
                   />
                 )}
@@ -167,21 +160,21 @@ export default function SignIn() {
                   value={formData.password}
                   onChange={handleInputChange}
                   required
-                  placeholder={formMode === 'register' ? '8文字以上で入力' : 'パスワード'}
+                  placeholder={!login ? '8文字以上で入力' : 'パスワード'}
                 />
 
                 <button
                   type="submit"
-                  disabled={isLoading || isRegistering}
+                  disabled={busy}
                   className="w-full flex justify-center py-2 px-4 border border-transparent rounded-md shadow-sm text-sm font-medium text-white bg-blue-600 hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-blue-500 disabled:opacity-50 disabled:cursor-not-allowed"
                 >
-                  {isLoading || isRegistering ? (
+                  {busy ? (
                     <div className="flex items-center">
                       <div className="animate-spin rounded-full h-4 w-4 border-b-2 border-white mr-2"></div>
-                      {formMode === 'login' ? 'ログイン中...' : '登録中...'}
+                      {login ? 'ログイン中...' : '登録中...'}
                     </div>
                   ) : (
-                    formMode === 'login' ? 'ログイン' : 'ユーザー登録'
+                    title
                   )}
                 </button>
               </form>
@@ -190,13 +183,13 @@ export default function SignIn() {
               <div className="text-center mb-6">
                 <button
                   onClick={() => {
-                    setFormMode(formMode === 'login' ? 'register' : 'login')
+                    setFormMode(login ? 'register' : 'login')
                     setError('')
                     setSuccess('')
                   }}
                   className="text-blue-600 hover:text-blue-500 text-sm"
                 >
-                  {formMode === 'login' ? 'アカウントをお持ちでない場合はこちら' : 'ログインに戻る'}
+                  {login ? 'アカウントをお持ちでない場合はこちら' : 'ログインに戻る'}
                 </button>
               </div>
 
@@ -213,7 +206,7 @@ export default function SignIn() {
               {/* Google認証 */}
               <button
                 onClick={handleGoogleSignIn}
-                disabled={isLoading || isRegistering}
+                disabled={busy}
                 className="w-full flex justify-center items-center px-4 py-3 border border-gray-300 rounded-md shadow-sm text-sm font-medium text-gray-700 bg-white hover:bg-gray-50 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-blue-500 disabled:opacity-50 disabled:cursor-not-allowed transition duration-200"
               >
                 {isLoading ? (
@@ -256,5 +249,22 @@ export default function SignIn() {
         </div>
       </div>
     </div>
+  )
+}
+function AuthMessages({ error, success }: { error: string; success: string }) {
+  return (
+    <>
+      {error && (
+        <div className="mb-4 p-3 bg-red-100 border border-red-400 text-red-700 rounded">
+          {error}
+        </div>
+      )}
+      {success && (
+        <div className="mb-4 p-3 bg-green-100 border border-green-400 text-green-700 rounded">
+          {success}
+        </div>
+      )}
+
+    </>
   )
 }
