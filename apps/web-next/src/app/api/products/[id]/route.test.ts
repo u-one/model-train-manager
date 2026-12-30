@@ -4,9 +4,11 @@ import { GET, PUT, DELETE } from './route'
 
 // --- モック定義 ---
 
-const { mockFindUnique, mockDeleteMany, mockUpdateProduct, mockGetAuthContext, mockGetAuthSession } = vi.hoisted(() => ({
+const { mockFindUnique, mockDeleteMany, mockLock, mockCount, mockUpdateProduct, mockGetAuthContext, mockGetAuthSession } = vi.hoisted(() => ({
   mockFindUnique: vi.fn(),
   mockDeleteMany: vi.fn(),
+  mockLock: vi.fn(),
+  mockCount: vi.fn(),
   mockUpdateProduct: vi.fn(),
   mockGetAuthContext: vi.fn(),
   mockGetAuthSession: vi.fn(),
@@ -22,10 +24,13 @@ vi.mock('@/lib/auth', () => ({
 
 vi.mock('@/lib/prisma', () => ({
   prisma: {
-    product: {
-      findUnique: mockFindUnique,
-      deleteMany: mockDeleteMany,
-    },
+    product: { findUnique: mockFindUnique },
+    $transaction: (run: (tx: unknown) => Promise<unknown>) => run({
+      $queryRaw: mockLock,
+      ownedVehicle: { count: mockCount },
+      product: { deleteMany: mockDeleteMany },
+      realVehicle: { deleteMany: vi.fn().mockResolvedValue({ count: 0 }) }
+    }),
   },
 }))
 
@@ -240,6 +245,34 @@ describe('DELETE /api/products/[id]', () => {
     })
   })
 
+  beforeEach(() => {
+    mockLock.mockImplementation(({ values }: { values: number[] }) => values.map(id => ({ id })))
+    mockCount.mockResolvedValue(0)
+  })
+
+  it('未認証・権限不足では製品をロックしない', async () => {
+    mockGetAuthContext.mockResolvedValueOnce({ session: null })
+      .mockResolvedValueOnce({ session: { user: { email: 'u@example.com' } }, isAdmin: false })
+    expect((await DELETE(makeRequest('DELETE'), makeParams('1'))).status).toBe(401)
+    expect((await DELETE(makeRequest('DELETE'), makeParams('1'))).status).toBe(403)
+    expect(mockLock).not.toHaveBeenCalled()
+  })
+
+  it('保有車両の紐付けがあれば409を返し、製品を削除しない', async () => {
+    mockCount.mockResolvedValueOnce(1)
+    const response = await DELETE(makeRequest('DELETE'), makeParams('1'))
+    expect(response.status).toBe(409)
+    expect(await response.json()).toMatchObject({ code: 'CONFLICT' })
+    expect(mockLock).toHaveBeenCalledBefore(mockCount)
+    expect(mockDeleteMany).not.toHaveBeenCalled()
+  })
+
+  it('製品が既に削除されていれば404を維持する', async () => {
+    mockLock.mockResolvedValueOnce([])
+    expect((await DELETE(makeRequest('DELETE'), makeParams('1'))).status).toBe(404)
+    expect(mockDeleteMany).not.toHaveBeenCalled()
+  })
+
   it('製品が削除され 200 とメッセージを返す', async () => {
     mockDeleteMany.mockResolvedValueOnce({ count: 1 })
 
@@ -255,7 +288,7 @@ describe('DELETE /api/products/[id]', () => {
 
     await DELETE(makeRequest('DELETE'), makeParams('5'))
 
-    expect(mockDeleteMany).toHaveBeenCalledWith({ where: { id: 5 } })
+    expect(mockDeleteMany).toHaveBeenCalledWith({ where: { id: { in: [5] } } })
   })
 
   it('DB エラー時に 500 を返す', async () => {

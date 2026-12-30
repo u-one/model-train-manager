@@ -23,10 +23,8 @@ export async function DELETE(request: NextRequest, { params }: RouteParams) {
 
     const entityType = request.nextUrl.searchParams.get('entityType')
     const entityId = request.nextUrl.searchParams.get('entityId')
-    await deleteImage(candidates, entityType, entityId)
-    return NextResponse.json({
-      message: 'Image deleted successfully'
-    })
+    const result = await deleteImage(candidates, entityType, entityId)
+    return NextResponse.json(result)
 
   } catch (error) {
     return apiErrorResponse(error, '画像の削除に失敗しました')

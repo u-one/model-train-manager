@@ -118,3 +118,21 @@ it('利用者変更前の遅い応答によるリダイレクトを防ぐ', asyn
   await act(async () => finish(new Response(null, { status: 401 })))
   expect(router.push).not.toHaveBeenCalled()
 })
+
+
+it.each([
+  { notes: '一般の内容', maintenanceNotes: '整備の内容' },
+  { notes: '', maintenanceNotes: '整備の内容' },
+  { notes: '一般の内容', maintenanceNotes: '' }
+])('購入情報と入力済みのメモだけを表示する $notes $maintenanceNotes', async notes => {
+  request.mockResolvedValueOnce(Response.json({
+    ...vehicle, product, ...notes, purchaseCondition: 'USED',
+    purchaseDate: '2026-01-20T12:00:00Z', purchasePriceIncludingTax: null
+  }))
+  await act(async () => { render(<Vehicle params={params('2')} />) })
+  expect(await screen.findByText('中古')).toBeVisible()
+  expect(screen.getByText(new Date('2026-01-20T12:00:00Z').toLocaleDateString('ja-JP'))).toBeVisible()
+  expect(screen.queryByText('¥0')).toBeNull()
+  expect(!!screen.queryByText('一般の内容')).toBe(Boolean(notes.notes))
+  expect(!!screen.queryByText('整備の内容')).toBe(Boolean(notes.maintenanceNotes))
+})

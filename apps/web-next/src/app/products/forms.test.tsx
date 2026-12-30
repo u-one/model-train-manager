@@ -116,3 +116,35 @@ it('セッション確定前は独立車両を取得せず、利用者変更時�
   expect(screen.getByLabelText('名称')).toHaveValue('')
   expect(request).toHaveBeenCalledTimes(2)
 })
+
+
+it.each(['404', 'offline'])('編集用データの取得失敗時に一覧へ戻る %s', async mode => {
+  if (mode === '404') request.mockResolvedValueOnce(new Response(null, { status: 404 }))
+  else request.mockRejectedValueOnce(new Error('offline'))
+  const log = vi.spyOn(console, 'error').mockImplementation(() => {})
+  try {
+    await act(async () => { render(<EditProductPage params={Promise.resolve({ id: '1' })} />) })
+    expect(router.push).toHaveBeenCalledExactlyOnceWith('/products')
+    expect(screen.queryByLabelText('名称')).toBeNull()
+  } finally {
+    log.mockRestore()
+  }
+})
+
+it.each(['response', 'json', 'error'])('編集対象の変更後に古い取得結果を無視する %s', async phase => {
+  let finish!: (response: Response) => void
+  let fail!: (error: Error) => void
+  const pending = new Promise<Response>((resolve, reject) => { finish = resolve; fail = reject })
+  if (phase === 'json') request.mockResolvedValueOnce({ ok: true, json: () => pending.then(response => response.json()) })
+  else request.mockReturnValueOnce(pending)
+  request.mockResolvedValueOnce(Response.json({ id: 2, name: '新製品', type: 'SINGLE', brand: 'ABC' }))
+  const page = await act(async () => render(<EditProductPage params={Promise.resolve({ id: '1' })} />))
+  await act(async () => { page.rerender(<EditProductPage params={Promise.resolve({ id: '2' })} />) })
+  expect(request.mock.calls[0][1].signal.aborted).toBe(true)
+  await act(async () => {
+    if (phase === 'error') fail(new Error('offline'))
+    else finish(Response.json({ name: '旧製品' }, { status: phase === 'response' ? 404 : 200 }))
+  })
+  expect(screen.getByLabelText('名称')).toHaveValue('新製品')
+  expect(router.push).not.toHaveBeenCalled()
+})

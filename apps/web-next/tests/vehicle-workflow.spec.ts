@@ -150,6 +150,42 @@ test('他人の車両への紐付けは製品登録も取り消し、本人の�
   }
 })
 
+test('本人が登録した画像は削除後にフォームを保存しなくても車両の参照から消える', async ({ page }) => {
+  await login(page, 'A@example.test')
+  const name = 'image-' + Date.now()
+  const created = await page.request.post('/api/owned-vehicles', { data: {
+    managementId: name, vehicleType: 'INDEPENDENT', independentVehicle: { name },
+    currentStatus: 'NORMAL', storageCondition: 'WITH_CASE'
+  } })
+  expect(created.status()).toBe(201)
+  const entity = { entityType: 'owned-vehicle', entityId: String((await created.json()).id) }
+  const vehicle = '/api/owned-vehicles/' + entity.entityId
+  let imagePath: string | undefined
+  try {
+    const upload = await page.request.post('/api/images/upload', { multipart: {
+      ...entity,
+      file: {
+        name: 'pixel.png', mimeType: 'image/png',
+        buffer: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=', 'base64')
+      }
+    } })
+    expect(upload.status()).toBe(200)
+    const { url } = await upload.json()
+    imagePath = '/api/images/' + encodeURIComponent(url)
+    expect((await page.request.patch(vehicle, { data: { imageUrls: [url] } })).status()).toBe(200)
+    expect((await (await page.request.get(vehicle)).json()).imageUrls).toEqual([url])
+
+    const deleted = await page.request.delete(imagePath, { params: entity })
+    expect(deleted.status()).toBe(200)
+    expect(await deleted.json()).toMatchObject({ message: 'Image deleted successfully' })
+    imagePath = undefined
+    expect((await (await page.request.get(vehicle)).json()).imageUrls).toEqual([])
+  } finally {
+    if (imagePath) await page.request.delete(imagePath, { params: entity })
+    await page.request.delete(vehicle)
+  }
+})
+
 test('管理者だけがユーザー一覧を取得し、認証用の列は含まない', async ({ page }) => {
   expect((await page.request.get('/api/admin/users')).status()).toBe(401)
   await login(page, 'admin@example.test')

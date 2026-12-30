@@ -64,7 +64,8 @@ it('Google認証はダッシュボードを戻り先に指定する', async () =
 })
 
 it('ユーザー登録の送信中はモードを固定し画面を離れたら中止する', async () => {
-  const request = vi.fn().mockReturnValue(new Promise(() => {}))
+  let finish!: (response: Response) => void
+  const request = vi.fn().mockReturnValue(new Promise<Response>(resolve => { finish = resolve }))
   vi.stubGlobal('fetch', request)
   const { unmount } = render(<SignIn />)
   fireEvent.click(screen.getByText('アカウントをお持ちでない場合はこちら'))
@@ -76,6 +77,8 @@ it('ユーザー登録の送信中はモードを固定し画面を離れたら�
   expect(signal.aborted).toBe(false)
   unmount()
   expect(signal.aborted).toBe(true)
+  await act(async () => finish(Response.json({}, { status: 201 })))
+  expect(auth.push).not.toHaveBeenCalled()
 })
 
 
@@ -88,4 +91,52 @@ it('ログインの完了前に画面を離れても移動しない', async () =
   unmount()
   await act(async () => finish())
   expect(auth.push).not.toHaveBeenCalled()
+})
+
+
+it('登録APIが文言を返さない場合と通信障害を区別し、再試行できる', async () => {
+  const request = vi.fn().mockResolvedValueOnce(Response.json({}, { status: 500 }))
+    .mockRejectedValueOnce(new Error('offline'))
+  vi.stubGlobal('fetch', request)
+  render(<SignIn />)
+  fireEvent.click(screen.getByText('アカウントをお持ちでない場合はこちら'))
+  fireEvent.change(screen.getByPlaceholderText('山田太郎'), { target: { value: '利用者' } })
+  enterCredentials()
+  const submit = screen.getByRole('button', { name: 'ユーザー登録' })
+  fireEvent.click(submit)
+  expect(await screen.findByText('ユーザー登録に失敗しました')).toBeVisible()
+  fireEvent.click(submit)
+  expect(await screen.findByText('ユーザー登録中にエラーが発生しました')).toBeVisible()
+  expect(submit).toBeEnabled()
+  expect(auth.push).not.toHaveBeenCalled()
+})
+
+it('ログインの二重送信を防ぎ、通信失敗や未確定の結果では移動しない', async () => {
+  auth.signIn.mockRejectedValueOnce(new Error('offline')).mockResolvedValueOnce({ ok: false })
+  render(<SignIn />)
+  enterCredentials()
+  const submit = screen.getByRole('button', { name: 'ログイン' })
+  fireEvent.click(submit)
+  fireEvent.submit(submit.closest('form')!)
+  expect(await screen.findByText('ログイン中にエラーが発生しました')).toBeVisible()
+  expect(auth.signIn).toHaveBeenCalledTimes(1)
+  await act(async () => { fireEvent.click(submit) })
+  expect(auth.push).not.toHaveBeenCalled()
+  expect(submit).toBeEnabled()
+})
+
+it.each([true, false])('Google認証の失敗は画面表示中に限り記録する（離脱 %s）', async leave => {
+  const log = vi.spyOn(console, 'error').mockImplementation(() => {})
+  try {
+    auth.signIn.mockRejectedValueOnce(new Error('offline'))
+    const page = render(<SignIn />)
+    await act(async () => {
+      fireEvent.click(screen.getByText('Googleアカウントでログイン'))
+      if (leave) page.unmount()
+    })
+    expect(log).toHaveBeenCalledTimes(leave ? 0 : 1)
+    expect(auth.push).not.toHaveBeenCalled()
+  } finally {
+    log.mockRestore()
+  }
 })

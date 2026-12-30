@@ -163,7 +163,7 @@ function ProductFilters({ filters, update, owned }: FilterProps) {
                 type="radio"
                 name="brand"
                 checked={brand === b}
-                onChange={() => update({ brand: brand === b ? '' : b })}
+                onChange={() => update({ brand: b })}
                 className="mr-2"
               />
               {b}

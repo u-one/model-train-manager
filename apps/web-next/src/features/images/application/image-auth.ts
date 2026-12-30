@@ -24,7 +24,13 @@ export async function authorizeImageEntity(
   entityTypeValue: string | null,
   entityIdValue: string | null
 ): Promise<ImageEntityAccess> {
-  const auth = await getAuthContext()
+  return authorizeWithContext(entityTypeValue, entityIdValue, await getAuthContext())
+}
+
+export async function authorizeWithContext(
+  entityTypeValue: string | null, entityIdValue: string | null,
+  auth: Awaited<ReturnType<typeof getAuthContext>>
+): Promise<ImageEntityAccess> {
   if (!auth.session?.user?.email) {
     return { ok: false, status: 401, code: 'UNAUTHENTICATED', error: 'ログインが必要です' }
   }

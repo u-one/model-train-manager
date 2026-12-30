@@ -1,6 +1,15 @@
-import type { Prisma } from '@prisma/client'
+import { Prisma } from '@prisma/client'
 
 type Selection = { all: true } | { ids: number[] }
+
+// 外部キーの参照時に取得される KEY SHARE と競合するロックをID順に取る。
+export async function lockProducts(tx: Prisma.TransactionClient, ids: number[]) {
+  if (!ids.length) return []
+  const rows = await tx.$queryRaw<{ id: number }[]>(Prisma.sql`
+    SELECT id FROM "products" WHERE id IN (${Prisma.join(ids)}) ORDER BY id FOR UPDATE
+  `)
+  return rows.map(row => row.id)
+}
 
 export function countLinkedVehicles(tx: Prisma.TransactionClient, ids: number[]) {
   return tx.ownedVehicle.count({ where: { productId: { in: ids } } })

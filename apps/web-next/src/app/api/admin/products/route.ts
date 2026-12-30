@@ -11,7 +11,7 @@ export async function DELETE(request: NextRequest) {
     const { productIds } = parsed.data
     const result = await deleteProductsByIds(productIds)
 
-    console.log(`Admin deleted ${result.deletedCount} products:`, productIds)
+    console.log(`Admin deleted ${result.deletedCount} products, requested IDs:`, productIds)
 
     return NextResponse.json({
       success: true,

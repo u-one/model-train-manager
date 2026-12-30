@@ -1,25 +1,22 @@
-import { relative, resolve, sep } from 'path'
+import { decodeStorageKey } from '@/shared/storage/key'
+import { isAbsolute, relative, resolve, sep } from 'path'
 import type { UploadOptions } from './interface'
 
 export function getRelativeKey(key: string, baseUrl: string): string {
-  let pathValue = key
-  if (/^https?:\/\//i.test(key)) {
-    const url = new URL(key)
-    if (!url.pathname.startsWith(`${baseUrl}/`)) {
-      throw new Error('Invalid local storage URL')
-    }
-    pathValue = url.pathname
-  }
-  if (pathValue.startsWith(`${baseUrl}/`)) {
-    pathValue = pathValue.slice(baseUrl.length + 1)
-  }
-  return decodeURIComponent(pathValue).replace(/^[/\\]+/, '')
+  // URL パーサーによる暗黙のパス短縮を避け、保存時と同じ階層で照合する。
+  const path = key.replace(/^https?:\/\/[^/\\?#]+\//i, '/')
+  const prefix = baseUrl + '/'
+  if (path !== key && !path.startsWith(prefix)) throw new Error('Invalid local storage URL')
+  const raw = path.startsWith(prefix) ? path.slice(prefix.length) : path
+  const relativeKey = decodeStorageKey(raw)
+  if (!relativeKey) throw new Error('Invalid storage path')
+  return relativeKey
 }
 
 export function resolveFilePath(relativeKey: string, baseDir: string): string {
   const filePath = resolve(baseDir, relativeKey)
   const pathFromBase = relative(baseDir, filePath)
-  if (!pathFromBase || pathFromBase === '..' || pathFromBase.startsWith(`..${sep}`) || resolve(baseDir) === filePath) {
+  if (!pathFromBase || isAbsolute(pathFromBase) || pathFromBase === '..' || pathFromBase.startsWith(`..${sep}`)) {
     throw new Error('Invalid storage path')
   }
   return filePath

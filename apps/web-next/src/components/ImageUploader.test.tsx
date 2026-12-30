@@ -9,7 +9,7 @@ afterEach(() => {
 
 it('画像削除で親フォームを送信せず、削除完了を通知する', async () => {
   vi.spyOn(window, 'confirm').mockReturnValue(true)
-  vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: true }))
+  vi.stubGlobal('fetch', vi.fn().mockResolvedValue(Response.json({ warning: 'ファイルが残っています' })))
   const submit = vi.fn((event: React.FormEvent) => event.preventDefault())
   const deleted = vi.fn()
   const url = '/uploads/owned-vehicles/1/check.png'
@@ -17,7 +17,8 @@ it('画像削除で親フォームを送信せず、削除完了を通知する'
 
   fireEvent.click(screen.getByRole('button', { name: '画像 1 を削除' }))
 
-  await waitFor(() => expect(deleted).toHaveBeenCalledWith(url))
+  expect(await screen.findByText('ファイルが残っています')).toBeVisible()
+  expect(deleted).toHaveBeenCalledWith(url)
   expect(submit).not.toHaveBeenCalled()
 })
 

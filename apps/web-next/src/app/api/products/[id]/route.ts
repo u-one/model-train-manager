@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { getProductDetail, deleteProductAsAdmin, updateProduct } from '@/features/products/server'
+import { requireAdminDeletions } from '@/features/admin/server'
+import { getProductDetail, updateProduct } from '@/features/products/server'
 import { getAuthContext, getAuthSession } from '@/lib/server/auth'
 import { productInputSchema } from '@/lib/contracts/product'
 import { apiErrorJson, apiErrorResponse } from '@/lib/server/api-errors'
@@ -51,19 +52,13 @@ export async function PUT(request: NextRequest, { params }: RouteParams) {
 
 export async function DELETE(request: NextRequest, { params }: RouteParams) {
   try {
-    const { session, isAdmin } = await getAuthContext()
-    if (!session?.user?.email) {
-      return apiErrorJson('ログインが必要です', 401, 'UNAUTHENTICATED')
-    }
-    if (!isAdmin) {
-      return apiErrorJson('管理者権限が必要です', 403, 'FORBIDDEN')
-    }
-
+    const { deleteProductsByIds } = await requireAdminDeletions()
     const { id: idStr } = await params
     const id = Number(idStr)
     if (!Number.isSafeInteger(id) || id < 1) return apiErrorJson('製品IDが不正です', 400, 'VALIDATION_ERROR')
 
-    await deleteProductAsAdmin(id, isAdmin)
+    const { deletedCount } = await deleteProductsByIds([id])
+    if (!deletedCount) return apiErrorJson('製品が見つかりません', 404, 'NOT_FOUND')
 
     return NextResponse.json({ message: 'Product deleted successfully' })
   } catch (error) {

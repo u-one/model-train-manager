@@ -5,14 +5,15 @@ import { POST } from './upload/route'
 import { DELETE } from './[key]/route'
 
 const mocks = vi.hoisted(() => ({
+  update: vi.fn(), reference: vi.fn(),
   auth: vi.fn(), upload: vi.fn(), delete: vi.fn(), find: vi.fn(), products: vi.fn(), vehicles: vi.fn()
 }))
 vi.mock('@/lib/server/auth', () => ({ getAuthContext: mocks.auth }))
 vi.mock('@/lib/storage', () => ({ getStorage: () => mocks }))
 vi.mock('@/lib/prisma', () => ({
   prisma: {
-    product: { findUnique: mocks.find, findMany: mocks.products },
-    ownedVehicle: { findUnique: mocks.find, findMany: mocks.vehicles }
+    product: { updateMany: mocks.update, findFirst: mocks.reference, findUnique: mocks.find, findMany: mocks.products },
+    ownedVehicle: { updateMany: mocks.update, findFirst: mocks.reference, findUnique: mocks.find, findMany: mocks.vehicles }
   }
 }))
 
@@ -22,6 +23,7 @@ const endpoint = 'http://localhost/api/images/test.png'
 
 beforeEach(() => {
   vi.resetAllMocks()
+  mocks.update.mockResolvedValue({ count: 1 })
   mocks.auth.mockResolvedValue({ session: { user: { email: 'a@example.test' } }, user: { id: 1 }, isAdmin: true })
   mocks.find.mockResolvedValue({ userId: 2, imageUrls: [url] })
 })
@@ -123,7 +125,66 @@ it('どの製品・車両にも登録されていない旧URLは削除しない'
 it('製品に登録された旧URLは管理者が削除できる', async () => {
   mocks.products.mockResolvedValue([{ id: 3 }])
   mocks.vehicles.mockResolvedValue([])
-  mocks.find.mockResolvedValue({ createdByUserId: 2, imageUrls: [url] })
-  expect((await DELETE(new NextRequest(endpoint), { params })).status).toBe(200)
-  expect(mocks.delete).toHaveBeenCalledExactlyOnceWith(url)
+  const key = '/uploads/legacy.png'
+  mocks.find.mockResolvedValue({ createdByUserId: 2, imageUrls: [key, '/other.png'] })
+  expect((await DELETE(new NextRequest(endpoint), { params: Promise.resolve({ key }) })).status).toBe(200)
+  expect(mocks.update).toHaveBeenCalledExactlyOnceWith({
+    where: { id: 3, imageUrls: { equals: [key, '/other.png'] } },
+    data: { imageUrls: ['/other.png'] }
+  })
+  expect(mocks.delete).toHaveBeenCalledExactlyOnceWith(key)
+})
+
+const remove = () => DELETE(new NextRequest(endpoint + '?entityType=owned-vehicle&entityId=4'), { params })
+
+it('共有画像は指定した車両の参照だけ外し、ファイルを保持する', async () => {
+  mocks.find.mockResolvedValue({ userId: 1, imageUrls: [url, '/keep.png', url] })
+  mocks.reference.mockResolvedValue({ id: 9 })
+  expect((await remove()).status).toBe(200)
+  expect(mocks.update).toHaveBeenCalledExactlyOnceWith({
+    where: { id: 4, userId: 1, imageUrls: { equals: [url, '/keep.png', url] } },
+    data: { imageUrls: ['/keep.png'] }
+  })
+  expect(mocks.delete).not.toHaveBeenCalled()
+})
+
+it('共有画像は全件本人の所有でも対象指定がなければ409', async () => {
+  mocks.products.mockResolvedValue([])
+  mocks.vehicles.mockResolvedValue([{ id: 4 }, { id: 5 }])
+  mocks.find.mockResolvedValue({ userId: 1, imageUrls: [url] })
+  expect((await DELETE(new NextRequest(endpoint), { params })).status).toBe(409)
+  expect(mocks.update).not.toHaveBeenCalled()
+  expect(mocks.delete).not.toHaveBeenCalled()
+})
+
+it('同時更新で画像一覧が変わっていれば409で実ファイルを保持する', async () => {
+  mocks.find.mockResolvedValue({ userId: 1, imageUrls: [url] })
+  mocks.update.mockResolvedValue({ count: 0 })
+  expect((await remove()).status).toBe(409)
+  expect(mocks.delete).not.toHaveBeenCalled()
+})
+
+it('登録済みの別フォルダーのURLは参照のみ削除する', async () => {
+  mocks.find.mockResolvedValue({ userId: 1, imageUrls: [url] })
+  expect((await DELETE(new NextRequest(endpoint + '?entityType=owned-vehicle&entityId=9'), { params })).status).toBe(200)
+  expect(mocks.update).toHaveBeenCalledOnce()
+  expect(mocks.delete).not.toHaveBeenCalled()
+})
+
+it('登録解除後にストレージ削除が失敗したら警告し、未登録なら失敗を返す', async () => {
+  mocks.find.mockResolvedValueOnce({ userId: 1, imageUrls: [url] }).mockResolvedValue({ userId: 1, imageUrls: [] })
+  mocks.delete.mockRejectedValue(new Error('offline'))
+  const response = await remove()
+  expect(response.status).toBe(200)
+  expect((await response.json()).warning).toContain('ファイル')
+  expect((await remove()).status).toBe(500)
+  expect(mocks.update).toHaveBeenCalledOnce()
+})
+
+it.each(['../5/a.png', '%252e%252e%252f5/a.png', '..%5c5%5ca.png'])('不正なキー %s は削除できない', async leaf => {
+  mocks.find.mockResolvedValue({ userId: 1, imageUrls: [] })
+  const request = new NextRequest(endpoint + '?entityType=owned-vehicle&entityId=4')
+  const key = '/uploads/owned-vehicles/4/' + leaf
+  expect((await DELETE(request, { params: Promise.resolve({ key }) })).status).toBe(404)
+  expect(mocks.delete).not.toHaveBeenCalled()
 })
